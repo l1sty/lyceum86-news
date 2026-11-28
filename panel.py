@@ -83,6 +83,7 @@ def create_panel(database, token, admins, publish, bot_username=None):
             if not user:
                 return jsonify(error="Для доступу відкрийте застосунок через нову кнопку після /start."), 403
             g.student = user["id"]
+            g.student_username = user.get("username")
         if request.path.startswith("/api/"):
             user = app_user(raw, token)
             if not user or user["id"] not in admins:

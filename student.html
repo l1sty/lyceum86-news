@@ -4,84 +4,179 @@
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#131619">
+<meta name="theme-color" content="#16181e">
+<meta name="color-scheme" content="dark light">
 <title>Одеський ліцей №86</title>
+<script>
+(() => {
+  const root = document.documentElement;
+  let scheme = 'auto', lite = null;
+  try { scheme = localStorage.getItem('lyceum-scheme') || 'auto'; lite = localStorage.getItem('lyceum-lite'); } catch {}
+  if (scheme === 'auto') {
+    let bg;
+    try {
+      const raw = new URLSearchParams(location.hash.slice(1)).get('tgWebAppThemeParams') ||
+        JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}').tgWebAppThemeParams;
+      bg = raw && JSON.parse(raw).bg_color;
+    } catch {}
+    if (/^#[0-9a-f]{6}$/i.test(bg || '')) {
+      const n = parseInt(bg.slice(1), 16);
+      scheme = 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) < 140 ? 'dark' : 'light';
+    } else scheme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  root.dataset.scheme = scheme;
+  const n = navigator;
+  const weak = n.connection?.saveData || (n.deviceMemory && n.deviceMemory <= 2) ||
+    (n.hardwareConcurrency && n.hardwareConcurrency <= 3) || /Telegram-Android\/[\d.]+ \([^)]*;\s*LOW\)/.test(n.userAgent);
+  if (lite === 'on' || (lite === null && weak)) root.dataset.lite = '';
+})();
+</script>
+<link rel="preload" href="/game/assets/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/game/assets/inter.css">
 <link rel="stylesheet" href="/app/assets/ui.css">
 <link rel="stylesheet" href="/app/assets/student.css">
 <link rel="stylesheet" href="/app/assets/editor.css">
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="/game/assets/motion.js"></script>
 <script defer src="/app/assets/viewport.js"></script>
 <script defer src="/app/assets/valentines.js"></script>
 <script defer src="/app/assets/student.js"></script>
 </head>
 <body data-initial-page="{{ initial_page }}">
-<div class="shell">
-<header class="masthead">
- <a class="wordmark" href="#home" aria-label="Одеський ліцей №86 — головна">
-  <span class="brand" aria-hidden="true">86</span><strong>Одеський ліцей <span>№86</span></strong>
+<div class="app">
+<header class="topbar">
+ <button type="button" class="nav-back" id="nav-back" aria-label="Назад" hidden><i data-icon="back"></i></button>
+ <a class="crest" href="#home" aria-label="Одеський ліцей №86, головна">
+  <span class="crest-mark" aria-hidden="true">86</span><span class="crest-name">Ліцей №86</span>
  </a>
- <nav class="bottom-nav" aria-label="Основна навігація"><a href="#home"><i data-icon="home"></i>Головна</a><a href="#community"><i data-icon="users"></i>Спільнота</a><a href="#entertainment"><i data-icon="game"></i>Розваги</a><a href="#profile"><i data-icon="user"></i>Профіль</a></nav>
+ <a class="avatar" href="#profile" aria-label="Мій профіль"><span id="avatar-initial" aria-hidden="true"><i data-icon="user"></i></span></a>
 </header>
 <main>
-<h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','valentines':'Анонімні валентинки'}.get(initial_page,'Простір ліцею') }}</h1><p class="intro" hidden></p>
-<button class="feature" data-action="news"{% if initial_page != 'home' %} hidden{% endif %}>
- <small><i data-icon="news"></i> 86 News</small>
- <strong>Оголошення ліцею</strong>
- <span>Читати новини <b aria-hidden="true">→</b></span>
-</button>
-<section id="profile-stats" hidden aria-labelledby="stats-title">
- <fieldset class="palette"><legend>Колір теми · <output id="theme-name"></output></legend><div class="swatches"></div></fieldset>
- <h2 id="stats-title">Моя статистика</h2>
+<div class="page-head">
+ <div class="page-titles">
+  <h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','valentines':'Анонімні валентинки'}.get(initial_page,'Простір ліцею') }}</h1>
+  <p class="intro" hidden></p>
+ </div>
+ <div class="head-object obj" data-interactive aria-hidden="true" hidden><img alt="" decoding="async"></div>
+</div>
+
+<section class="feature-card"{% if initial_page != 'home' %} hidden{% endif %} aria-label="86 News">
+ <button class="feature" data-action="news">
+  <small class="feature-brand">86 News</small>
+  <strong id="feature-title">Оголошення ліцею</strong>
+  <span id="feature-text">Останні публікації редакції.</span>
+  <span class="feature-cta">Читати новини</span>
+ </button>
+ <div class="feature-object obj" data-object="news" data-interactive aria-hidden="true"><img alt="" src="/app/assets/objects/news.webp" decoding="async"></div>
+</section>
+
+<section id="profile-stats" hidden aria-labelledby="profile-name">
+ <div class="profile-card">
+  <div class="profile-object obj" data-object="cap" data-interactive aria-hidden="true"><img alt="" src="/app/assets/objects/cap.webp" decoding="async" loading="lazy"></div>
+  <div class="profile-who">
+   <strong id="profile-name">Учень ліцею</strong>
+   <span id="profile-handle" hidden></span>
+   <span id="telegram-id" hidden></span>
+  </div>
+ </div>
  <dl class="metrics">
   <div><dt>Опитування з моїм голосом</dt><dd id="poll-count">—</dd></div>
   <div><dt>Підписка на новини</dt><dd id="subscription">—</dd></div>
  </dl>
  <div id="stats-note" role="status"></div>
- <p id="telegram-id" hidden></p>
+ <h2 id="settings-title">Налаштування</h2>
+ <div class="settings" role="group" aria-labelledby="settings-title">
+  <div class="setting">
+   <span class="setting-text"><strong id="notify-label">Сповіщення про новини</strong><small>Нові оголошення в чаті з ботом</small></span>
+   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="notify-label" data-subscription disabled></button>
+  </div>
+  <fieldset class="setting palette">
+   <legend>Колір акценту</legend><output id="theme-name"></output>
+   <div class="swatches"></div>
+  </fieldset>
+  <fieldset class="setting setting--stack">
+   <legend>Оформлення</legend>
+   <div class="segmented" id="scheme-choice">
+    <label><input type="radio" name="scheme" value="auto"><span>Як у Telegram</span></label>
+    <label><input type="radio" name="scheme" value="dark"><span>Темне</span></label>
+    <label><input type="radio" name="scheme" value="light"><span>Світле</span></label>
+   </div>
+  </fieldset>
+  <div class="setting">
+   <span class="setting-text"><strong id="lite-label">Полегшений режим</strong><small>Статичні зображення замість 3D. Менше навантаження на батарею</small></span>
+   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="lite-label" id="lite-switch"></button>
+  </div>
+  <div class="setting" id="fullscreen-setting" hidden>
+   <span class="setting-text"><strong id="fullscreen-label">Повний екран</strong><small>Застосунок займе весь екран телефона</small></span>
+   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="fullscreen-label" id="fullscreen-switch"></button>
+  </div>
+ </div>
 </section>
+
 <h2 id="section-title"></h2><div class="grid"></div>
 <div id="feed" hidden aria-live="polite"></div>
 <div id="poll-view" hidden aria-live="polite"></div>
+
 <section id="val-view" hidden>
  <form class="post" id="val-compose">
   <h2>Написати валентинку</h2>
-  <label>Кому надіслати<input name="recipient" placeholder="@username, посилання або код" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="val-recipient-hint"></label>
-  <p id="val-recipient-hint">Вкажіть ім’я в Telegram того, хто відкрив скриньку для валентинок.</p>
-  <label>Ваша валентинка<textarea name="letter" rows="4" maxlength="1000" required></textarea></label>
-  <button class="action">Надіслати без підпису</button>
+  <label>Кому надіслати<input name="recipient" placeholder="@username" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="val-recipient-hint"></label>
+  <p id="val-recipient-hint">Вкажіть @username будь-якого користувача в Telegram. Якщо він ще не заходив у бота, валентинка чекатиме на нього тут.</p>
+  <label>Ваша валентинка<textarea name="letter" rows="4" maxlength="1000" required placeholder="Напишіть щось приємне…"></textarea></label>
+  <button class="action">Надіслати анонімно</button>
   <span id="val-sent" role="status"></span>
  </form>
- <h2>Моя скринька</h2>
- <div class="post">
-  <p id="val-help">Поділіться посиланням, щоб отримати валентинки від друзів.</p>
-  <label id="val-address" hidden>Адреса скриньки<input readonly id="val-link"></label>
-  <div class="val-actions">
-   <button type="button" class="action" id="val-toggle" disabled>Відкрити скриньку</button>
-   <button type="button" class="val-secondary" id="val-copy" hidden>Скопіювати</button>
+ <div class="val-bar">
+  <div class="segmented val-tabs" role="tablist" aria-label="Валентинки">
+   <button type="button" role="tab" aria-selected="true" data-val-tab="inbox">Отримані</button>
+   <button type="button" role="tab" aria-selected="false" data-val-tab="sent">Надіслані</button>
   </div>
-  <span role="status" id="val-status"></span>
+  <button type="button" class="val-secondary" id="val-refresh">Оновити</button>
  </div>
- <div class="val-actions"><h2>Отримані валентинки</h2><button type="button" class="val-secondary" id="val-refresh">Оновити</button></div>
+ <span role="status" id="val-status"></span>
  <div id="val-letters" aria-live="polite"></div>
+ <div id="val-sent-letters" hidden aria-live="polite"></div>
  <button type="button" class="val-secondary" id="val-more" hidden>Показати раніші</button>
 </section>
+
 <section id="lookup-view" hidden>
- <form id="lookup-form" class="post"><label>Приватний код<input name="code" maxlength="16" required autocomplete="off" spellcheck="false"></label><button class="action">Перевірити статус</button></form>
+ <form id="lookup-form" class="post">
+  <label>Приватний код<input name="code" maxlength="16" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код з повідомлення бота"></label>
+  <button class="action">Перевірити статус</button>
+ </form>
  <div id="case-result" class="post" role="status" hidden></div>
 </section>
+
 <section id="case-view" hidden>
- <form id="case-form">
-  <label>Тип звернення<select name="kind"><option value="anonymous">Анонімна скарга</option><option value="signed">Скарга з підписом</option><option value="idea">Пропозиція з підписом</option></select></label>
+ <form id="case-form" class="post">
+  <fieldset class="choice-list">
+   <legend>Тип звернення</legend>
+   <label class="choice"><input type="radio" name="kind" value="anonymous" checked><span>Анонімна скарга</span></label>
+   <label class="choice"><input type="radio" name="kind" value="signed"><span>Скарга з підписом</span></label>
+   <label class="choice"><input type="radio" name="kind" value="idea"><span>Пропозиція з підписом</span></label>
+  </fieldset>
   <p id="privacy-note"></p>
   <label>Ваше повідомлення<textarea name="text" rows="5" maxlength="3900" required></textarea></label>
   <button class="action" type="submit">Надіслати редакції</button>
  </form>
- <div class="receipt" hidden role="status">Звернення прийнято. Збережіть приватний код для перевірки статусу.<code></code><button class="action" id="new-case">Нове звернення</button></div>
+ <div class="receipt post" hidden role="status">
+  <div class="receipt-object obj" data-object="feedback" aria-hidden="true"><img alt="" src="/app/assets/objects/feedback.webp" decoding="async" loading="lazy"></div>
+  <strong>Звернення прийнято</strong>
+  <p>Збережіть приватний код. За ним можна перевірити статус і прочитати відповідь.</p>
+  <div class="code-row"><code></code><button type="button" class="val-secondary" id="copy-code">Скопіювати</button></div>
+  <button class="action" id="new-case">Нове звернення</button>
+ </div>
 </section>
 {% include "editor.html" %}
 <p id="notice" role="status"></p>
 </main>
+<nav class="bottom-nav" aria-label="Основна навігація">
+ <span class="nav-indicator" aria-hidden="true"></span>
+ <a href="#home"><i data-icon="home"></i><span>Головна</span></a>
+ <a href="#community"><i data-icon="users"></i><span>Спільнота</span></a>
+ <a href="#entertainment"><i data-icon="game"></i><span>Розваги</span></a>
+ <a href="#profile"><i data-icon="user"></i><span>Профіль</span></a>
+</nav>
 </div>
 
 <noscript>Увімкніть JavaScript, щоб відкрити простір ліцею.</noscript>

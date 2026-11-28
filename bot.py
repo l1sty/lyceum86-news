@@ -8,7 +8,7 @@ import time
 import threading
 import secrets
 import requests
-from valentines import INVITE as VAL_INVITE, NEW_MAIL as VAL_NEW_MAIL
+from valentines import INVITE as VAL_INVITE, NEW_MAIL as VAL_NEW_MAIL, register_username as register_val_username
 from itsdangerous import URLSafeTimedSerializer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -252,6 +252,9 @@ def handle(db, update, admin_ids):
         ON CONFLICT(chat) DO UPDATE SET
             last_seen = MAX(last_seen, excluded.last_seen), starts = starts + excluded.starts
     """, (chat, message.get("date", now), int(command == "/start")))
+    uname = (message.get("from") or {}).get("username") or message["chat"].get("username")
+    if uname:
+        register_val_username(db, chat, uname)
 
     if command == "/start":
         if len(parts) == 2 and parts[1].startswith("val_"):
