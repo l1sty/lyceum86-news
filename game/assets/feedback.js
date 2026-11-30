@@ -1,6 +1,6 @@
-// Short, locally synthesized cues keep the sound and the visible contact on one clock.
+// Short, locally synthesized cues keep the sound, haptics, and visible contact on one clock.
 export function gameFeedback(telegram, button) {
-  let audio, noise, muted=false, lastImpact=-Infinity;
+  let audio, noise, muted=false, lastImpact=-Infinity, lastHop=-Infinity;
   try { muted=localStorage.getItem('lyceum.game.muted')==='1'; } catch {}
   function update() {
     button.setAttribute('aria-pressed',String(!muted));
@@ -43,24 +43,31 @@ export function gameFeedback(telegram, button) {
   function cue(kind, strength=1) {
     if(document.hidden)return;
     try {
-      if(telegram?.isVersionAtLeast?.('6.1')){
+      if(telegram?.isVersionAtLeast?.('6.1') || telegram?.HapticFeedback){
         const h=telegram.HapticFeedback;
-        if(kind==='win')h?.notificationOccurred('success');
-        if(kind==='claim'||kind==='build')h?.impactOccurred('medium');
-        if(kind==='turn')h?.selectionChanged();
-        if(kind==='impact' && strength>.8 && performance.now()-lastImpact>180){
-          lastImpact=performance.now();h?.impactOccurred('light');
+        const now=performance.now();
+        if(kind==='win')h?.notificationOccurred?.('success');
+        else if(kind==='roll')h?.impactOccurred?.('heavy');
+        else if(kind==='claim'||kind==='build'||kind==='card')h?.impactOccurred?.('medium');
+        else if(kind==='turn')h?.selectionChanged?.();
+        else if(kind==='hop' && now-lastHop>65){lastHop=now;h?.selectionChanged?.()}
+        else if(kind==='step')h?.impactOccurred?.('light');
+        else if(kind==='impact'){
+          if(strength>.8 && now-lastImpact>180){lastImpact=now;h?.impactOccurred?.('heavy')}
+          else if(now-lastImpact>140){lastImpact=now;h?.impactOccurred?.('light')}
         }
       }
     } catch {}
     if(muted||audio?.state!=='running')return;
     const t=audio.currentTime;
     try {
-      if(kind==='impact'||kind==='build'||kind==='step'){
-        voice(kind==='step'?145:230,t,.078,.082*strength);
-        voice(kind==='build'?1350:2050,t,.045,.075*strength,true);
-      }else{
-        const notes=kind==='win'?[392,494,587]:kind==='claim'?[554,740]:[440];
+      if(kind==='impact'||kind==='build'||kind==='step'||kind==='hop'){
+        const freq=kind==='hop'?190:kind==='step'?145:230;
+        const gain=kind==='hop'?.035:kind==='step'?.075:.082*strength;
+        voice(freq,t,kind==='hop'?.045:.078,gain);
+        if(kind!=='hop')voice(kind==='build'?1350:2050,t,.045,.075*strength,true);
+      }else if(kind!=='roll'){
+        const notes=kind==='win'?[392,494,587]:kind==='card'?[523,659]:kind==='claim'?[554,740]:[440];
         notes.forEach((n,i)=>voice(n,t+i*.093,kind==='win'?.24:.115,.037));
       }
     } catch {}

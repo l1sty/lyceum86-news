@@ -1,13 +1,38 @@
 import {surface, count, still, cancelMotion, disposeUI} from './interface-motion.js';
 import {gameFeedback} from './feedback.js';
 const $=s=>document.querySelector(s), tg=window.Telegram?.WebApp;
-tg?.ready(); tg?.expand();
+tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.();
+try{tg?.setHeaderColor?.('#FAF8F5');tg?.setBackgroundColor?.('#FAF8F5')}catch{}
 const feedback=gameFeedback(tg,$('#sound'));
-const colors=['#90aeff','#64d5a2','#c7a5ff','#ffbd73','#ff948f','#6ed8ee'];
+const colors=['#3A86FF','#FF5A5F','#2EC4B6','#F59E0B','#8338EC','#FF7A00'];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const currency=new Intl.NumberFormat('uk-UA');
-const money=n=>currency.format(n)+' ₴';
+const money=n=>currency.format(n)+' Б';
 const modeName=m=>m==='quick'?'Швидка':'Класична';
+const TOKENS=[
+  {name:'Рюкзак',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6V4a3 3 0 0 1 6 0v2"/><rect x="5" y="6" width="14" height="15" rx="4"/><path d="M8 13h8v4H8z"/></svg>'},
+  {name:'Кросівка',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16h18v3H3z"/><path d="M5 16l2-7 4 2 3-3 5 4v4"/></svg>'},
+  {name:'Літачок',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L3 11l7 3 3 7 8-18z"/></svg>'},
+  {name:'Стаканчик',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1.5 12h-9z"/><path d="M5 8h14"/><path d="M12 8l2-5"/></svg>'},
+  {name:'Навушники',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>'},
+  {name:'Глобус',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="6"/><path d="M6 11h12"/><path d="M12 5a9 9 0 0 1 0 12"/><path d="M8 21h8M12 17v4"/></svg>'}
+];
+const flagSvg='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="2" height="12" rx="1" fill="#5B6073"/><path d="M4 2.5l9 3-9 3z" fill="var(--owner)"/></svg>';
+const tileAccent=i=>{
+  if(i===0||[3,8,10,13,18].includes(i))return '#E5B800';
+  if(i===5||i===15||[1,2,4].includes(i))return '#2EC4B6';
+  if([6,7,9].includes(i))return '#8338EC';
+  if([11,12,14].includes(i))return '#3A86FF';
+  return '#FF5A5F';
+};
+const specialLabel=(tile,i)=>{
+  if(i===0)return '1 Вересня · +160 Б за коло';
+  if(i===5)return 'Велика перерва · Відпочинок';
+  if(i===15)return 'Після уроків · Тихий сквер';
+  if([3,8,10].includes(i))return 'Записка з парти · Шанс';
+  if([13,18].includes(i))return 'Фонд класу · Казна';
+  return tile.district;
+};
 const dialog=$('dialog'), sheet=$('#sheet');
 const backButton=tg?.isVersionAtLeast?.('6.1') ? tg.BackButton : null;
 backButton?.hide();
@@ -17,6 +42,8 @@ let lobby, room, board, roomTab='log', lobbyTab='rooms', busy=false, polling=fal
 let offset=0, connectionFailed=false;
 let deedSignature='';
 let feedMarkup, listingMarkup;
+let hudRecord={shown:0,target:null,room:null};
+let lastEventRoom=null, lastEventRoll=null, eventTimer=0, flipTimer=0;
 const ticketKey='lyceum.game.'+(tg?.initDataUnsafe?.user?.id||'session');
 let ticket='';
 try{ticket=sessionStorage.getItem(ticketKey)||''}catch{}
@@ -81,7 +108,6 @@ const me=()=>room?.players.find(p=>p.id===lobby?.me);
 const active=()=>room?.players[room.turn];
 const mine=()=>active()?.id===lobby?.me;
 const ownerName=id=>room?.players.find(p=>p.id===id)?.name||'Вільна ділянка';
-const districtColors=['#d39b65','#71b59d','#829fe0','#d58a91'];
 const labels=document.createElement('div');
 labels.className='labels';
 $('#stage').append(labels);
@@ -185,16 +211,17 @@ function renderTiles(){
 }
 function tileButton(tile,i,overlay){
     const deed=room?.deeds[i];
-    const owner=deed&&room.players.findIndex(p=>p.id===deed.owner);
-    const value=tile.price?money(tile.price):tile.district;
+    const owner=deed?room.players.findIndex(p=>p.id===deed.owner):-1;
+    const value=tile.price?money(tile.price):specialLabel(tile,i).split(' · ')[0];
     const ownerLabel=deed?ownerName(deed.owner):tile.price?'Вільна ділянка':'';
     const name=(i+1)+'. '+tile.name;
+    const stars=deed?.level?'<span class="star-pips" aria-hidden="true">'+'★'.repeat(deed.level)+'</span>':'';
     return '<button data-tile="'+i+'" class="'+(overlay?'tile-label ':'')+(deed?'owned':'')+
-      '" style="--tile:'+districtColors[Math.floor(i/5)]+';--owner:'+(deed?colors[owner]:'transparent')+
+      '" style="--tile:'+tileAccent(i)+';--owner:'+(owner>=0?colors[owner%6]:'transparent')+
       '" aria-label="'+esc([name,value,ownerLabel].filter(Boolean).join(' · '))+'">'+
       (overlay?'<span class="index">'+(i+1)+'</span>':'')+
       '<span class="label-copy">'+esc(overlay?tile.name:name)+'</span><small>'+esc(value)+
-      (deed?'<span class="owner-dot" aria-hidden="true"></span>':'')+'</small>'+
+      (deed?'<span class="owner-flag">'+flagSvg+'</span>'+stars:'')+'</small>'+
       (!overlay&&ownerLabel?'<small>'+esc(ownerLabel)+'</small>':'')+'</button>';
 }
 function deedState(i){
@@ -207,17 +234,39 @@ function detail(i){
   const draft=previousForm?new FormData(previousForm):null;
   const focused=previousForm?.contains(document.activeElement)?document.activeElement.name:null;
   const previousScroll=dialog.scrollTop;
-  const district=districtColors[Math.floor(i/5)];
-  let html='<div class="deed-head" style="--district:'+district+'"><div class="eyebrow">'+esc(tile.district)+'</div><h2>'+esc(tile.name)+'</h2></div>';
-  if(scene && tile.price)html+='<img class="deed-view" src="'+scene.portrait(i)+'" alt="">';
+  const district=tileAccent(i);
+  const ownerIdx=d?room.players.findIndex(p=>p.id===d.owner):-1;
+  let html='<div class="deed-card"><div class="deed-head" style="--district:'+district+'"><div class="eyebrow">'+esc(specialLabel(tile,i))+'</div><h2>'+esc(tile.name)+'</h2></div>';
+  if(scene && tile.price)html+='<div class="deed-preview-wrap" id="deed-tilt"><img class="deed-view" src="'+scene.portrait(i)+'" alt=""></div>';
   if(tile.price){
-    html+='<div class="stats"><div><small>Ціна ділянки</small><strong>'+money(tile.price)+'</strong></div><div><small>Оренда за візит</small><strong>'+money(tile.rent*(1+(d?.level||0)))+'</strong></div></div><div class="property-owner"><strong>'+esc(ownerName(d?.owner))+'</strong>'+(d?'<small>Рівень '+d.level+' із 3</small>':'')+'</div>';
-    if(d && d.owner===lobby.me && mine() && room.phase==='roll'){
-      html+=btn('Поліпшити · '+money(tile.upgrade),'upgrade',true,d.level>=3||me().cash<tile.upgrade);
-      html+='<form id="offer"><h3>Продаж ділянки</h3><label>Кому запропонувати<select name="to">'+room.players.filter(p=>p.id!==lobby.me&&!p.out).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><label>Ціна продажу, ₴<input name="amount" type="number" inputmode="numeric" min="1" max="1000000" value="'+tile.price+'" required></label><button>Надіслати пропозицію</button></form>';
+    const level=d?.level||0;
+    const rent=tile.rent*(1+level);
+    html+='<div class="stats"><div><small>Ціна ділянки</small><strong>'+money(tile.price)+'</strong></div><div><small>Оренда за візит</small><strong>'+money(rent)+'</strong></div></div>';
+    html+='<div class="upgrade-track"><div class="upgrade-stars" aria-label="Рейтинг ділянки '+level+' із 3">'+[1,2,3].map(s=>'<span class="star-slot'+(level>=s?' is-lit':'')+'" aria-hidden="true">★</span>').join('')+'<small>Рейтинг · '+level+'/3</small></div>';
+    html+='<div class="rent-steps">'+[0,1,2,3].map(s=>'<span class="rent-step'+(level===s?' is-current':'')+'">'+(s?s+'★':'База')+' · '+money(tile.rent*(1+s))+'</span>').join('')+'</div></div>';
+    const ownerChip=ownerIdx>=0?'<span class="owner-pill" style="--seat:'+colors[ownerIdx%6]+'"><span class="token-chip" aria-hidden="true">'+TOKENS[ownerIdx%6].svg+'</span>'+esc(ownerName(d.owner))+'</span>':'<strong>Вільна ділянка</strong>';
+    html+='<div class="property-owner">'+ownerChip+(d?'<small>Поліпшення · '+money(tile.upgrade)+'</small>':'')+'</div>';
+    if(room?.phase==='buy'&&mine()&&active()?.pos===i&&!d){
+      html+='<div class="toolbar" style="margin-top:12px">'+btn('Купити · '+money(tile.price),'buy',true,me().cash<tile.price)+btn('На аукціон','pass')+'</div>';
     }
-  }else html+='<p>'+({'Подія':'Випадкова шкільна подія змінює баланс.','Старт':'Кожне завершене коло приносить 160 ₴.','Відпочинок':'Тут можна перепочити без плати за оренду.'}[tile.district])+'</p>';
+    if(d && d.owner===lobby.me && mine() && room.phase==='roll'){
+      html+=btn('Поліпшити (+★) · '+money(tile.upgrade),'upgrade',true,d.level>=3||me().cash<tile.upgrade);
+      html+='<form id="offer"><h3>Передача ділянки</h3><label>Кому запропонувати<select name="to">'+room.players.filter(p=>p.id!==lobby.me&&!p.out).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><label>Ціна, бали (Б)<input name="amount" type="number" inputmode="numeric" min="1" max="1000000" value="'+tile.price+'" required></label><button>Надіслати пропозицію</button></form>';
+    }
+  }else html+='<p>'+({'Подія':'Випадкова шкільна подія — записка з парти або фонд класу змінює баланс балів.','Старт':'«1 Вересня» · Кожне завершене коло приносить +160 Б.','Відпочинок':'Велика перерва · Тут можна перепочити без сплати оренди.'}[tile.district])+'</p>';
+  html+='</div>';
   modal(html,'Клітинка '+(i+1)+' із '+board.length,refreshing);sheet.dataset.tile=i;deedSignature=deedState(i);
+  const tiltWrap=$('#deed-tilt');
+  if(tiltWrap){
+    tiltWrap.onpointermove=e=>{
+      if(e.pointerType==='touch')return;
+      const r=tiltWrap.getBoundingClientRect();
+      if(!r.width||!r.height)return;
+      tiltWrap.style.setProperty('--ry',(((e.clientX-r.left)/r.width-.5)*12).toFixed(2)+'deg');
+      tiltWrap.style.setProperty('--rx',((-((e.clientY-r.top)/r.height-.5))*12).toFixed(2)+'deg');
+    };
+    tiltWrap.onpointerleave=()=>{tiltWrap.style.setProperty('--rx','0deg');tiltWrap.style.setProperty('--ry','0deg')};
+  }
   const form=$('#offer');
   if(draft&&form){
     form.elements.amount.value=draft.get('amount');
@@ -229,10 +278,10 @@ function detail(i){
 }
 function catalog(){
   if(!board)return;
-  modal('<h2>Ділянки міста</h2><div class="catalog">'+board.map((tile,i)=>tileButton(tile,i,false)).join('')+'</div>');
+  modal('<h2>Ділянки ліцею</h2><div class="catalog">'+board.map((tile,i)=>tileButton(tile,i,false)).join('')+'</div>');
 }
 $('#catalog').onclick=catalog;
-$('#help').onclick=()=>modal('<h2>Правила гри</h2><p>Зберіть 2–6 учасників. Кожен починає з 900 ₴. Кидайте кубики, купуйте шкільні ділянки й отримуйте оренду. За коло нараховується 160 ₴.</p><p>Відмовтеся від купівлі, щоб почати аукціон. Перемагає найбільша ставка на момент завершення торгів. Мінімальний крок — 10 ₴.</p><p>Перед кидком відкрийте свою ділянку у вкладці «Власність», щоб поліпшити її або запропонувати продаж іншому гравцеві. Кидок закриває пропозицію.</p><p>Якщо грошей бракує на обов’язковий платіж, гравець вибуває. У класичній грі перемагає останній учасник. У швидкій після 12 кіл ходів перемагає власник найбільшого капіталу. За рівності перевагу має попередній у порядку ходів.</p><p>На рішення є 40 секунд, у швидкій грі — 18. Після цього гра сама кидає кубики, відкриває або завершує аукціон.</p>');
+$('#help').onclick=()=>modal('<h2>Правила гри</h2><p>Зберіть 2–6 учнів. Кожен починає з 900 Б (шкільних балів) та своєю 3D-фішкою: рюкзак, кросівка, літачок, стаканчик, навушники чи глобус.</p><p>Кидайте кубики, купуйте шкільні кабінети й збирайте бали оренди. За кожне пройдене коло «1 Вересня» нараховується +160 Б.</p><p>Відмовтеся від купівлі, щоб почати аукціон. Перемагає найбільша ставка на момент завершення торгів. Мінімальний крок — 10 Б.</p><p>Перед кидком відкрийте свою ділянку на полі або у вкладці «Власність», щоб додати зірку рейтингу або запропонувати обмін іншому гравцеві.</p><p>Якщо балів бракує на обов’язковий платіж, гравець вибуває. У класичній грі перемагає останній учасник, у швидкій після 12 кіл ходів — власник найбільшого капіталу.</p><p>На рішення є 40 секунд, у швидкій грі — 18. Після цього гра сама кидає кубики, відкриває або завершує аукціон.</p>');
 $('#create').onclick=()=>modal(`<h2>Нова кімната</h2><form id="new">
   <fieldset><legend>Режим гри</legend>
     <label><input type="radio" name="mode" value="classic" checked><span>Класична<small>До перемоги одного гравця</small></span></label>
@@ -243,6 +292,43 @@ $('#create').onclick=()=>modal(`<h2>Нова кімната</h2><form id="new">
     <label><input type="radio" name="access" value="private"><span>Друзі за кодом</span></label>
   </fieldset><button class="primary">Створити кімнату</button></form>`,'Ігрові кімнати');
 $('#join').onclick=()=>modal('<h2>Вхід за кодом</h2><form id="code"><label>Код кімнати<input name="code" maxlength="10" required autocomplete="off" spellcheck="false" autocapitalize="characters"></label><button class="primary">Приєднатися</button></form>');
+function hideEventCard(){
+  clearTimeout(eventTimer);clearTimeout(flipTimer);
+  $('#event-flip').hidden=true;
+  $('#event-card-inner').classList.remove('is-flipped');
+}
+$('#event-card-dismiss').onclick=hideEventCard;
+function checkEventCard(){
+  if(!room){lastEventRoom=lastEventRoll=null;hideEventCard();return}
+  if(lastEventRoom!==room.code){lastEventRoom=room.code;lastEventRoll=room.roll;hideEventCard();return}
+  if(room.roll<=lastEventRoll)return;
+  lastEventRoll=room.roll;
+  const recent=room.log.slice(-3);
+  let found=null;
+  for(let k=recent.length-1;k>=0;k--){
+    const m=recent[k].match(/^(Перемога на олімпіаді|Ремонт обладнання|Стипендія ліцею|Витрати на екскурсію)\s*·\s*([+-]\d+)/);
+    if(m){found=m;break}
+  }
+  if(!found)return;
+  const rollNote=recent.find(line=>/\s·\s\d+\s·\s/.test(line))||'';
+  const isFund=rollNote.includes('Науковий грант')||rollNote.includes('Рада ліцею');
+  const label=isFund?'Фонд класу':'Записка з парти';
+  const deltaNum=Number(found[2]);
+  const wrap=$('#event-flip'), inner=$('#event-card-inner'), deltaEl=$('#event-reveal-delta');
+  wrap.dataset.kind=isFund?'fund':'note';
+  $('#event-cover-kind').textContent=label;
+  $('#event-reveal-kind').textContent=label;
+  $('#event-reveal-title').textContent=found[1];
+  deltaEl.textContent=(deltaNum>0?'+':'')+money(deltaNum);
+  deltaEl.classList.toggle('is-loss',deltaNum<0);
+  $('#event-reveal-who').textContent=rollNote.split(' · ')[0]||'Шкільна подія';
+  inner.classList.remove('is-flipped');
+  wrap.hidden=false;
+  clearTimeout(flipTimer);clearTimeout(eventTimer);
+  const flip=()=>{inner.classList.add('is-flipped');feedback.cue('card')};
+  if(still())flip();else flipTimer=setTimeout(flip,780);
+  eventTimer=setTimeout(hideEventCard,4200);
+}
 function renderLobby(){
   if(!lobby)return;
   const rows=lobbyTab==='rooms'?lobby.rooms.map(r=>'<div class="row"><div><strong>'+esc(r.name)+'</strong><small>'+modeName(r.mode)+' · '+r.size+'/6 учасників</small></div><button data-join="'+esc(r.code)+'">Увійти</button></div>'):
@@ -253,7 +339,7 @@ function renderLobby(){
 function renderFeed(){
   let html='';
   if(roomTab==='assets'){
-    html=Object.entries(room.deeds).map(([i,d])=>'<div class="row"><div><strong>'+esc(board[i].name)+'</strong><small>'+esc(ownerName(d.owner))+' · Рівень '+d.level+'</small></div><button data-tile="'+i+'">Деталі</button></div>').join('');
+    html=Object.entries(room.deeds).map(([i,d])=>'<div class="row"><div><strong>'+esc(board[i].name)+'</strong><small>'+esc(ownerName(d.owner))+' · '+'★'.repeat(d.level||0)+' ('+d.level+'/3)</small></div><button data-tile="'+i+'">Деталі</button></div>').join('');
   }else if(roomTab==='chat')html=room.chat.slice().reverse().map(m=>'<p class="line"><strong>'+esc(m.name)+'</strong> · '+esc(m.text)+'</p>').join('');
   else html=room.log.slice().reverse().map(m=>'<p class="line">'+esc(m)+'</p>').join('');
   html=html||'<p class="empty">'+({assets:'Усі ділянки ще вільні.',chat:'Повідомлень ще немає.',log:'Очікуємо на початок партії.'}[roomTab])+'</p>';
@@ -266,6 +352,27 @@ function updateClock(){
   const remaining=Math.max(0,Math.ceil(room.deadline-(Date.now()+offset)/1000));
   const text=remaining+' с';
   if(timer.textContent!==text)timer.textContent=text;
+  timer.classList.toggle('is-urgent',remaining>0&&remaining<=8);
+}
+function updateHudBalance(){
+  const hud=$('#hud-balance'), cashEl=$('#hud-cash'), self=me();
+  if(!room||!self){hud.hidden=true;hudRecord.room=null;hudRecord.target=null;cancelMotion(cashEl);return}
+  hud.hidden=false;
+  if(self.out){cancelMotion(cashEl);cashEl.textContent='Вибув(-ла)';hudRecord.target=0;return}
+  if(hudRecord.room!==room.code||hudRecord.target===null){
+    hudRecord.room=room.code;hudRecord.shown=self.cash;hudRecord.target=self.cash;
+    cashEl.textContent=money(self.cash);return;
+  }
+  if(hudRecord.target!==self.cash){
+    const gained=self.cash>hudRecord.target;
+    hudRecord.target=self.cash;
+    count(cashEl,hudRecord,self.cash,money);
+    if(gained&&!still()){
+      hud.classList.remove('is-boosting');
+      void hud.offsetWidth;
+      hud.classList.add('is-boosting');
+    }
+  }
 }
 const playerCards=new Map();
 function clearCards(){
@@ -284,18 +391,20 @@ function renderPlayers(p){
     let card=playerCards.get(q.id);
     if(!card){
       const el=document.createElement('div');el.className='player';
-      el.innerHTML='<div class="avatar"></div><strong></strong><small></small><span class="delta" aria-hidden="true" hidden></span><i class="turn-mark" aria-hidden="true"></i>';
+      el.innerHTML='<div class="avatar"><span class="avatar-face"></span><span class="token-chip" aria-hidden="true"></span></div><strong></strong><small></small><span class="delta" aria-hidden="true" hidden></span><i class="turn-mark" aria-hidden="true"></i>';
       const [avatar,name,cash,delta,mark]=el.children;
-      card={el,avatar,name,cash,delta,mark,target:q.cash,shown:q.cash};
+      const [face,badge]=avatar.children;
+      card={el,avatar,face,badge,name,cash,delta,mark,target:q.cash,shown:q.cash};
       cash.dataset.balance=q.id;playerCards.set(q.id,card);host.append(el);cash.textContent=money(q.cash);
     }
-    const {el,avatar,name,cash,delta,mark}=card;
-    el.style.setProperty('--seat',colors[i]);
-    el.title=q.name+' · '+board[q.pos].name;
+    const {el,face,badge,name,cash,delta,mark}=card;
+    el.style.setProperty('--seat',colors[i%6]);
+    el.title=q.name+' · '+TOKENS[i%6].name+' · '+board[q.pos].name;
+    if(card.seat!==i){badge.innerHTML=TOKENS[i%6].svg;card.seat=i}
     const photo=typeof q.photo==='string'&&q.photo.startsWith('https://')?q.photo:'';
     if(card.photo!==photo||card.nameText!==q.name){
-      if(photo){const img=new Image();img.src=photo;img.alt='';avatar.replaceChildren(img)}
-      else avatar.textContent=q.name[0];
+      if(photo){const img=new Image();img.src=photo;img.alt='';face.replaceChildren(img)}
+      else face.textContent=q.name[0];
       name.textContent=q.name+(q.id===lobby.me?' · ви':'');card.photo=photo;card.nameText=q.name;
     }
     el.classList.toggle('active',nextTurn===q.id);el.classList.toggle('offline',q.out);
@@ -321,6 +430,8 @@ function render(){
   const playing=!!room;$('#lobby').hidden=playing;$('#session').hidden=!playing;
   document.body.dataset.phase=room?.phase||'lobby';
   $('#subtitle').textContent=playing?'Кімната '+room.code:'Ігрові кімнати';
+  updateHudBalance();
+  checkEventCard();
   const nextCaption=(room?.code||'')+'/'+(room?.roll||0);
   if(captionKey!==nextCaption){
     const label=$('#stage-label'), roll=room?.dice?.length;
@@ -330,7 +441,7 @@ function render(){
       label.append(caption);
       room.dice.forEach((value,i)=>{
         if(i)label.append(' + ');
-        const face=document.createElement('b');face.className='die-value';face.textContent=value;label.append(face);
+        const face=document.createElement('b');face.className='die-value'+(value===1||value===4?' is-red':'');face.textContent=value;label.append(face);
         if(fallback && lastOwners?.code===room.code && !still()){
           surface(face,{rotate:[i?15:-15,0],y:[-4,0]},{},i?undefined:()=>feedback.cue('impact'));
         }
@@ -383,7 +494,7 @@ function render(){
       caption='Купівля · '+caption+' · '+money(board[p.pos].price);
       if(mine())buttons+=btn('Купити · '+money(board[p.pos].price),'buy',true,me().cash<board[p.pos].price)+btn('На аукціон','pass');
     }
-    if(ph==='auction'){title='Аукціон · '+board[room.auction.tile].name;caption=room.auction.bidder?ownerName(room.auction.bidder)+' · '+money(room.auction.amount):'Початкова ставка · 10 ₴';
+    if(ph==='auction'){title='Аукціон · '+board[room.auction.tile].name;caption=room.auction.bidder?ownerName(room.auction.bidder)+' · '+money(room.auction.amount):'Початкова ставка · 10 Б';
       if(!me().out)buttons+=btn('Підняти до '+money(room.auction.amount+10),'bid',true,me().cash<room.auction.amount+10)}
     if(room.offer){const o=room.offer;caption=ownerName(p.id)+' пропонує ділянку гравцеві '+ownerName(o.to)+'.';
       if(o.to===lobby.me)buttons+=btn('Придбати','accept',true,me().cash<o.amount)+btn('Відхилити','decline')}
@@ -426,6 +537,8 @@ async function sync(){
 }
 async function send(action,values={},enter=false){
   if(busy)return;busy=true;epoch++;error();const wasOpen=dialog.open;
+  if(action==='roll')feedback.cue('roll');
+  else if(action==='pass'||action==='accept'||action==='decline')feedback.cue('turn');
   try{const next=await api(enter?'rooms':'rooms/'+room.code,{version:room?.version,action,...values});
     if(wasOpen && dialog.open){closingSheet=false;cancelMotion(dialog);dialog.close()}
     if(next.left)room=null;else room=next;

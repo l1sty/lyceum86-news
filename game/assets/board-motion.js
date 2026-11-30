@@ -5,9 +5,7 @@ const clamp = T.MathUtils.clamp;
 const boardSize = 20;
 const cosQuarter = [1,0,-1,0], sinQuarter = [0,1,0,-1];
 
-// A continuous perimeter coordinate keeps a pawn on the outside pavement,
-// including a rounded turn at each corner and across the start square.
-function placePawn(mesh, distance, seat) {
+function perimeterPos(distance, seat) {
   const shifted = distance + ((seat % 3)-1)*.18, n = ((shifted % boardSize)+boardSize)%boardSize;
   let side = Math.floor(n/5);
   const along = n-side*5;
@@ -16,16 +14,26 @@ function placePawn(mesh, distance, seat) {
   let x, z=edge;
   if (along < corner || along > 5-corner) {
     const end = along > 2.5, u = (along+(end ? -5 : 0)+corner)/(2*corner);
-    // Quadratic fillet between equal-length tangents on adjacent edges.
     x = -edge + 2*corner*u*u;
     z = edge - 2*corner*(1-u)*(1-u);
     side = (side + Number(end)) % 4;
   } else x = T.MathUtils.mapLinear(along, corner, 5-corner, -edge+2*corner, edge-2*corner);
   const c=cosQuarter[side], s=sinQuarter[side];
-  mesh.position.set(x*c+z*s, .151, z*c-x*s);
+  return [x*c+z*s, z*c-x*s];
 }
 
-export function boardMotion({scene, dice, shadows, pawn, colors, plots, invalidate, cue, reduced}) {
+// A continuous perimeter coordinate keeps a pawn on the outside pavement,
+// including a rounded turn at each corner and hop arcs on each tile step.
+function placePawn(mesh, distance, seat, hopLift=0) {
+  const [wx, wz] = perimeterPos(distance, seat);
+  const [nx, nz] = perimeterPos(distance + .08, seat);
+  mesh.position.set(wx, .151 + hopLift, wz);
+  mesh.rotation.y = Math.atan2(nx - wx, nz - wz);
+  const stretch = hopLift * .28;
+  mesh.scale.set(1 - stretch * .25, 1 + stretch, 1 - stretch * .25);
+}
+
+export function boardMotion({scene, dice, shadows, makeToken, colors, plots, invalidate, cue, reduced}) {
   const gsap = window.gsap;
   const roller = dicePlayback(dice, shadows, cue, invalidate);
   const tracks = new Map(), tokens = new Map();
@@ -54,6 +62,11 @@ export function boardMotion({scene, dice, shadows, pawn, colors, plots, invalida
     if(hold!==null)tl.to(focus,{amount:0, magnify:0, duration:.52, ease:'sine.inOut'},hold);
   }
   function renderPlots() { plots.write(); }
+  function disposeTokenMesh(mesh) {
+    scene.remove(mesh);
+    if (mesh.userData?.accent) mesh.userData.accent.dispose();
+    else mesh.material?.dispose();
+  }
   function update(state, instant=false) {
     const sameRoom = state && previous?.code === state.code;
     const animate = !!(sameRoom && !instant && !reduced.matches && gsap);
@@ -76,29 +89,43 @@ export function boardMotion({scene, dice, shadows, pawn, colors, plots, invalida
     const players=state?.players || [];
     players.forEach((p,seat) => {
       let token=tokens.get(p.id);
+      if (token && token.seat !== seat) {
+        kill('pawn'+p.id);
+        disposeTokenMesh(token.mesh);
+        tokens.delete(p.id);
+        token=null;
+      }
       if (!token) {
-        const mesh=new T.Mesh(pawn,new T.MeshStandardMaterial({color:colors[seat],metalness:.46,roughness:.22}));
+        const mesh=makeToken(seat);
         token={mesh, distance:p.pos, destination:p.pos, seat};
         tokens.set(p.id,token); scene.add(mesh);
       }
       const {mesh}=token, key='pawn'+p.id;
       mesh.visible=!p.out;
-      if (!animate || p.out || token.seat!==seat || !previous.players.some(q=>q.id===p.id)) {
+      if (!animate || p.out || !previous.players.some(q=>q.id===p.id)) {
         kill(key);
-        token.seat=seat;mesh.material.color.set(colors[seat]);
+        token.seat=seat;
+        mesh.userData?.accent?.color.set(colors[seat%6]);
         token.distance=token.destination=p.pos;
-        placePawn(mesh,token.distance,seat);
+        placePawn(mesh,token.distance,seat,0);
       } else if (token.destination % boardSize !== p.pos) {
+        const startDist=token.distance;
         const destination=token.destination+(p.pos-token.destination%boardSize+boardSize)%boardSize;
-        const duration=clamp(.38+Math.sqrt(destination-token.distance)*.27,.55,1.48);
+        const duration=clamp(.42+Math.sqrt(destination-startDist)*.28,.58,1.52);
         const delay=rolled ? .66 : 0;
+        let lastStep=Math.floor(startDist);
         token.destination=destination;
         const tl=timeline(key);
         tl.to(token,{distance:destination,duration,ease:'power1.inOut',
-          onUpdate:()=>placePawn(mesh,token.distance,seat),
-          onComplete:()=>cue('step')},delay);
+          onUpdate:()=>{
+            const stepFrac=(token.distance-startDist)%1;
+            const hopLift=Math.sin(Math.PI*stepFrac)*.42;
+            placePawn(mesh,token.distance,seat,hopLift);
+            const currentStep=Math.floor(token.distance+.02);
+            if(currentStep>lastStep){lastStep=currentStep;cue('hop')}
+          },
+          onComplete:()=>{placePawn(mesh,destination,seat,0);cue('step')}},delay);
         if (p===mover) {
-          // A manual camera action kills this entire shot, including the handoff.
           const camera=tracks.get('camera');
           camera.call(()=>{focus.subject=mesh.position},[],delay)
             .to(focus,{amount:.32,magnify:.10,duration:.28},delay)
@@ -107,14 +134,14 @@ export function boardMotion({scene, dice, shadows, pawn, colors, plots, invalida
       }
     });
     for (const [id,token] of tokens) if (!players.some(p=>p.id===id)) {
-      kill('pawn'+id);scene.remove(token.mesh);token.mesh.material.dispose();tokens.delete(id);
+      kill('pawn'+id);disposeTokenMesh(token.mesh);tokens.delete(id);
     }
     for (const plot of plots.items) {
       const deed=state?.deeds[plot.tile], old=sameRoom && previous.deeds[plot.tile];
       if (animate && deed?.owner===old?.owner && deed?.level===old?.level) continue;
       const key='plot'+plot.tile;
       kill(key);
-      const color=deed ? new T.Color(colors[players.findIndex(p=>p.id===deed.owner)]) : plot.color.clone();
+      const color=deed ? new T.Color(colors[players.findIndex(p=>p.id===deed.owner)%6]) : plot.color.clone();
       if (!animate) {
         plot.claim=Number(!!deed); plot.level=deed?.level||0; plot.color.copy(color);
       } else {
