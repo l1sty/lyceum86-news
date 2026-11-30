@@ -1,4 +1,7 @@
 import type { Home } from "./model";
+
+type ImpactStyle = "light" | "medium" | "heavy" | "rigid" | "soft";
+
 interface WebApp {
   isActive?: boolean;
   onEvent?(event: "activated" | "deactivated", handler: () => void): void;
@@ -11,7 +14,7 @@ interface WebApp {
   setBackgroundColor(color: string): void;
   HapticFeedback?: {
     selectionChanged(): void;
-    impactOccurred(style: "light"): void;
+    impactOccurred(style: ImpactStyle): void;
   };
   BackButton?: {
     show(): void;
@@ -20,17 +23,36 @@ interface WebApp {
     offClick(fn: () => void): void;
   };
 }
+
 export const tg = (window as Window & { Telegram?: { WebApp: WebApp } })
   .Telegram?.WebApp;
+
 export const haptic = () => {
   if (tg?.isVersionAtLeast("6.1")) tg.HapticFeedback?.selectionChanged();
 };
+
+export const hapticImpact = (style: ImpactStyle = "medium") => {
+  if (tg?.isVersionAtLeast("6.1")) tg.HapticFeedback?.impactOccurred(style);
+};
+
+export function syncTelegramChrome(light: "day" | "night") {
+  const color = light === "day" ? "#FAF8F5" : "#12151C";
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = color;
+  try {
+    if (tg?.isVersionAtLeast("6.1")) tg.setBackgroundColor(color);
+    if (tg?.isVersionAtLeast("6.9")) tg.setHeaderColor(color);
+  } catch {
+    /* Optional in desktop browsers. */
+  }
+}
+
 export function initTelegram() {
   tg?.ready();
   tg?.expand();
-  if (tg?.isVersionAtLeast("6.1")) tg.setBackgroundColor("#101012");
-  if (tg?.isVersionAtLeast("6.9")) tg.setHeaderColor("#101012");
+  syncTelegramChrome("day");
 }
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -39,6 +61,7 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
 let ticket = "";
 let authenticated = false;
 try {
@@ -46,6 +69,7 @@ try {
 } catch {
   /* Storage is optional. */
 }
+
 async function fetchGame<T>(
   route: string,
   data?: Record<string, unknown>,
@@ -82,11 +106,13 @@ async function fetchGame<T>(
     clearTimeout(timeout);
   }
 }
+
 export async function api<T>(route: string, data?: Record<string, unknown>) {
   if (!authenticated)
     throw new ApiError("Відкрийте «Мафію» командою /mafia у Telegram.", 403);
   return fetchGame<T>(route, data);
 }
+
 export async function bootstrap() {
   authenticated = false;
   let home: Home | null;
