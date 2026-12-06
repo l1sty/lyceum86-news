@@ -29,10 +29,8 @@ TRACK = "Статус звернення"
 POLLS = "Опитування"
 POLL_BROADCAST = 4
 POLL_REQUEST = 5
-GAME = "Монополія"
-GAME_LABELS = (GAME, "Місто")
 APP_ACTIONS = {"news": NEWS, "polls": POLLS, "feedback": FEEDBACK, "status": TRACK,
-               "subscribe": ON, "unsubscribe": OFF, "editor": EDITOR, "game": GAME, "mafia": "Мафія"}
+               "subscribe": ON, "unsubscribe": OFF, "editor": EDITOR, "mafia": "Мафія"}
 MENU = {"keyboard": [[NEWS, POLLS], [FEEDBACK, TRACK], [ON, OFF]], "resize_keyboard": True}
 COMMANDS = {"start": "Відкрити меню", "news": "Останні новини школи",
             "subscribe": "Підписатися на новини", "unsubscribe": "Скасувати підписку",
@@ -90,6 +88,9 @@ def get_identity(api, status):
 def initialize(db):
     initialize_routes(db)
     db.executescript("""
+        DROP TABLE IF EXISTS game_rooms;
+        DROP TABLE IF EXISTS game_members;
+        DROP TABLE IF EXISTS game_wins;
         CREATE TABLE IF NOT EXISTS subscribers (chat INTEGER PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS feedback_flow (chat INTEGER PRIMARY KEY, stage TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS audience (
@@ -167,7 +168,7 @@ def handle_feedback(db, chat, text, command, admin_ids, reply):
         return True
     if not row:
         return False
-    if text == CANCEL or command.startswith("/") or text in (NEWS, ON, OFF, POLLS, EDITOR, "Мафія", *GAME_LABELS):
+    if text == CANCEL or command.startswith("/") or text in (NEWS, ON, OFF, POLLS, EDITOR, "Мафія"):
         db.execute("DELETE FROM feedback_flow WHERE chat=?", (chat,))
         if text == CANCEL or command == "/cancel":
             reply("Звернення скасовано.")
@@ -264,13 +265,6 @@ def handle(db, update, admin_ids):
             else:
                 reply("Не вдалося відкрити скриньку. Попросіть нове посилання.")
             return
-        invite = parts[1].removeprefix("room_") if len(parts) == 2 and parts[1].startswith("room_") else ""
-        if len(invite) == 10 and all(c in "0123456789ABCDEF" for c in invite):
-            if panel_url().startswith("https://"):
-                db.execute("INSERT INTO deliveries(chat,body,broadcast) VALUES (?,?,7)", (chat, invite))
-            else:
-                reply("Для гри потрібно підключити публічний HTTPS-домен.")
-            return
         welcome = "Вітаємо у 86 News! Тут публікуємо шкільні новини. Перегляньте останні оголошення або підпишіться, щоб отримувати нові."
         if is_editor:
             welcome += "\n\nСтатистика відвідувань — /stats."
@@ -292,12 +286,6 @@ def handle(db, update, admin_ids):
         if panel_url().startswith("https://"):
             db.execute("INSERT INTO deliveries(chat,body,broadcast) VALUES (?,?,8)",
                        (chat, "Мафія · партія для 6–12 гравців."))
-        else:
-            reply("Для гри потрібно підключити публічний HTTPS-домен.")
-    elif command == "/game" or text in GAME_LABELS:
-        if panel_url().startswith("https://"):
-            db.execute("INSERT INTO deliveries(chat,body,broadcast) VALUES (?,?,6)",
-                       (chat, "Монополія · настільна гра для 2–6 учасників."))
         else:
             reply("Для гри потрібно підключити публічний HTTPS-домен.")
     elif command == "/admin" or text == EDITOR:
@@ -362,12 +350,6 @@ def deliver(db, api, chat, body, kind, photo, admin_ids, token=None):
     elif kind == 8:
         markup = {"inline_keyboard": [[{"text": "Відкрити Мафію",
                                         "web_app": {"url": panel_url().rstrip("/") + "/mafia/"}}]]}
-    elif kind == 7:
-        url = panel_url().rstrip("/") + "/game/?" + urlencode({"join": body})
-        markup = {"inline_keyboard": [[{"text": "Приєднатися до кімнати", "web_app": {"url": url}}]]}
-        body = "Запрошення до гри «Монополія»."
-    elif kind == 6:
-        markup = {"inline_keyboard": [[{"text": "Відкрити гру", "web_app": {"url": panel_url().rstrip("/") + "/game/"}}]]}
     elif kind == 3:
         url = panel_url().rstrip("/") + "/app/?view=editor"
         markup = {"inline_keyboard": [[{"text": "Відкрити редакцію", "web_app": {"url": url}}]]}
@@ -383,7 +365,7 @@ def deliver(db, api, chat, body, kind, photo, admin_ids, token=None):
         markup = {"keyboard": [[{"text": "Почати", "web_app": {"url": url}}]],
                   "resize_keyboard": True, "is_persistent": True}
     elif chat in admin_ids and markup is MENU:
-        markup = dict(MENU, keyboard=MENU["keyboard"] + [[EDITOR, GAME]])
+        markup = dict(MENU, keyboard=MENU["keyboard"] + [[EDITOR]])
     if photo is None:
         sent = api("sendMessage", chat_id=chat, text=body, reply_markup=markup)
         if kind == 2:
@@ -509,8 +491,6 @@ def main(token=None, admin_text=None, status=print):
         server = create_server(create_panel(database, token, admin_ids, publish, me.get("username")), host="0.0.0.0",
                                port=int(os.getenv("PORT", "8080")), max_request_body_size=9*1024*1024)
         threading.Thread(target=server.run, daemon=True).start()
-        from game.web import start_clock
-        start_clock(database)
         from mafia.web import start_clock as start_mafia_clock
         start_mafia_clock(database)
         from valentines import index_existing_boxes

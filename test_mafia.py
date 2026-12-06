@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import bot
 from mafia import web
 from panel import create_panel
-from test_game import TOKEN, signed
+from testkit import TOKEN, signed
 
 
 class MafiaMatch(unittest.TestCase):

@@ -235,36 +235,6 @@ const FACES = [
   [[1, 0, 0], [0, 0, -1], [0, 1, 0], 3], [[-1, 0, 0], [0, 0, 1], [0, 1, 0], 4]
 ];
 let dieGeometry, pipGeometry;
-function die() {
-  dieGeometry ||= roundedBox(1, 1, 1, 0.24);
-  pipGeometry ||= new T.SphereGeometry(0.095, 20, 12);
-  const g = new T.Group();
-  g.add(mesh(dieGeometry, material('ceramic', 'ceramic')));
-  const pips = new T.InstancedMesh(pipGeometry, material('pip', 'indigo', { r: 0.4 }), 21);
-  const helper = new T.Object3D(), z = new T.Vector3(0, 0, 1);
-  let index = 0;
-  for (const [n, u, v, value] of FACES) {
-    const normal = new T.Vector3(...n), right = new T.Vector3(...u), up = new T.Vector3(...v);
-    for (const [a, b] of PIPS[value]) {
-      helper.position.copy(normal).multiplyScalar(0.47).addScaledVector(right, a * 0.26).addScaledVector(up, b * 0.26);
-      helper.quaternion.setFromUnitVectors(z, normal);
-      helper.scale.set(1, 1, 0.45);
-      helper.updateMatrix();
-      pips.setMatrixAt(index++, helper.matrix);
-    }
-  }
-  g.add(pips);
-  return g;
-}
-function dice() {
-  const g = new T.Group();
-  const first = die(), second = die();
-  first.position.set(-0.56, -0.12, 0.2); first.rotation.set(0.42, 0.62, 0.08);
-  second.position.set(0.62, 0.18, -0.3); second.rotation.set(-0.5, -0.32, 0.55); second.scale.setScalar(0.86);
-  g.add(first, second);
-  return { model: g, rest: [0.16, 0, 0] };
-}
-
 function cap() {
   const g = new T.Group();
   const dark = material('felt', 'graphite', { r: 0.62, c: 0.12, cr: 0.5 });
@@ -281,7 +251,7 @@ function cap() {
 }
 
 const BUILDERS = { news: megaphone, polls: bars, feedback: bubble, community: bubbles, status: magnifier,
-  bell, editor: pencil, heart, hat, dice, cap };
+  bell, editor: pencil, heart, hat, cap };
 export const KINDS = Object.keys(BUILDERS);
 
 function object(kind) {

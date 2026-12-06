@@ -444,10 +444,6 @@ button:disabled { opacity: 0.5; }
   background-image: url('/mafia/art/city.webp');
 }
 
-[data-page="entertainment"] .tile[data-action="game"]::before {
-  background-image: url('/app/assets/monopoly.webp');
-}
-
 [data-page="entertainment"] .tile--game > * {
   position: relative;
   z-index: 1;

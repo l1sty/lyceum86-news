@@ -43,7 +43,6 @@ const actions = {
   subscribe: ['bell', 'Сповіщення', 'Оголошення в чаті'],
   editor: ['editor', 'Редакція', 'Новини, опитування та звернення', true],
   mafia: ['hat', 'Мафія', 'Рольова гра для 6–12 учасників', true],
-  game: ['dice', 'Монополія', 'Шкільна настільна гра', true],
   valentines: ['heart', 'Валентинки', 'Анонімна пошта ліцею', true]
 };
 
@@ -60,7 +59,7 @@ let staff = params.get('editor') === '1' ? ['editor'] : [];
 const pages = {
   home: ['Простір ліцею', 'Новини, опитування та сервіси Одеського ліцею №86.', 'Сервіси ліцею', ['polls', 'feedback', 'status', 'subscribe'], null],
   community: ['Спільнота', 'Голосуйте в опитуваннях і пишіть редакції.', '', ['polls', 'feedback', 'status'], 'community'],
-  entertainment: ['Розваги', 'Ігри з однокласниками та анонімна пошта.', '', ['mafia', 'game', 'valentines'], null],
+  entertainment: ['Розваги', 'Ігри з однокласниками та анонімна пошта.', '', ['mafia', 'valentines'], null],
   profile: ['Мій профіль', '', '', [], null],
   news: ['Останні новини', 'Оголошення редакції ліцею.', '', [], 'news'],
   polls: ['Опитування', 'Оберіть відповідь, щоб проголосувати.', '', [], 'polls'],
@@ -620,7 +619,7 @@ function render(focus) {
     const hint = id === 'subscribe' && subscribedState !== null
       ? (subscribedState ? 'Оголошення увімкнено' : 'Отримувати оголошення')
       : baseHint;
-    const isGame = key === 'entertainment' && (id === 'mafia' || id === 'game');
+    const isGame = key === 'entertainment' && id === 'mafia';
     if (!wide) compactSeen++;
     const isWide = wide || (compactCount % 2 === 1 && !wide && compactSeen === compactCount);
     const cls = 'tile' + (isWide ? ' tile--wide' : '') + (isGame ? ' tile--game' : '');
@@ -704,7 +703,6 @@ addEventListener('DOMContentLoaded', () => {
       location.hash = action;
       return;
     }
-    if (action === 'game') { location.assign('/game/'); return; }
     if (action === 'mafia') {
       if (!telegram?.initData && telegram?.platform && telegram.platform !== 'unknown') {
         telegram.sendData('mafia');

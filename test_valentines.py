@@ -10,7 +10,7 @@ from uuid import uuid4
 import bot
 import requests
 from panel import create_panel
-from test_game import TOKEN, signed
+from testkit import TOKEN, signed
 from valentines import INVITE, NEW_MAIL, index_existing_boxes
 
 
