@@ -117,6 +117,18 @@
 <div id="feed" hidden aria-live="polite"></div>
 <div id="poll-view" hidden aria-live="polite"></div>
 
+<section id="ideas-view" hidden>
+ <form class="post" id="idea-form">
+  <h2>Запропонувати ідею</h2>
+  <label for="idea-text">Що можна покращити в ліцеї?</label>
+  <textarea id="idea-text" name="text" maxlength="500" minlength="10" required rows="4"
+            placeholder="Опишіть ідею: що змінити й навіщо"></textarea>
+  <small id="idea-count">0 / 500 · до 3 ідей на добу</small>
+  <button class="action" type="submit">Надіслати ідею</button>
+ </form>
+ <div id="ideas-list" aria-live="polite"></div>
+</section>
+
 <section id="val-view" hidden>
  <form class="post" id="val-compose">
   <h2>Написати валентинку</h2>

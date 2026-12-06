@@ -8,6 +8,7 @@ import time
 import threading
 import secrets
 import requests
+import features
 from valentines import INVITE as VAL_INVITE, NEW_MAIL as VAL_NEW_MAIL, register_username as register_val_username
 from itsdangerous import URLSafeTimedSerializer
 from pathlib import Path
@@ -119,16 +120,15 @@ def initialize(db):
     for table in ("news", "deliveries"):
         if "photo" not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:
             db.execute(f"ALTER TABLE {table} ADD COLUMN photo INTEGER")
+    features.initialize(db)
 
 
-def publish(db, text, photo=None):
+def publish(db, text, photo=None, button=None, document=None, poll=None):
     photo_id = None
     if photo:
         photo_id = db.execute("INSERT INTO photos(data) VALUES (?)", (photo,)).lastrowid
-    body = "📰 86 News\n\n" + text
-    db.execute("INSERT INTO news(body,photo) VALUES (?,?)", (body, photo_id))
-    db.execute("INSERT INTO deliveries(chat,body,broadcast,photo) SELECT chat,?,1,? FROM subscribers",
-               (body, photo_id))
+    doc_id = db.execute("INSERT INTO documents(name,data) VALUES (?,?)", document).lastrowid if document else None
+    return features.publish_post(db, text, photo_id, button, doc_id, poll)
 
 
 def panel_url():
@@ -212,7 +212,7 @@ def change_subscription(db, chat, subscribed):
         db.execute("INSERT OR IGNORE INTO subscribers VALUES (?)", (chat,))
     else:
         db.execute("DELETE FROM subscribers WHERE chat=?", (chat,))
-        db.execute("DELETE FROM deliveries WHERE chat=? AND broadcast IN (1,4)", (chat,))
+        db.execute("DELETE FROM deliveries WHERE chat=? AND broadcast IN (1,4,12)", (chat,))
 
 
 def audience_stats(db, now):
@@ -325,7 +325,18 @@ def handle(db, update, admin_ids):
         reply("Оберіть дію в меню або надішліть /start.")
 
 
-def deliver(db, api, chat, body, kind, photo, admin_ids, token=None):
+def deliver(db, api, chat, body, kind, photo, admin_ids, token=None, news=None):
+    if kind == features.DOCUMENT:
+        row = db.execute("SELECT name,data,file_id FROM documents WHERE id=?", (body,)).fetchone()
+        if row is None:
+            return
+        name, data, file_id = row
+        if file_id:
+            api("sendDocument", chat_id=chat, document=file_id)
+        else:
+            result = api("sendDocument", chat_id=chat, document=(name, data))
+            db.execute("UPDATE documents SET file_id=? WHERE id=?", (result["document"]["file_id"], body))
+        return
     if kind in (POLL_BROADCAST, POLL_REQUEST):
         row = db.execute("SELECT question,options FROM active_polls WHERE id=?", (body,)).fetchone()
         if row is None:
@@ -339,7 +350,10 @@ def deliver(db, api, chat, body, kind, photo, admin_ids, token=None):
     if kind in (2, 3) and chat not in admin_ids:
         return
     markup = feedback_keyboard(db, chat)
-    if kind in (VAL_INVITE, VAL_NEW_MAIL):
+    button = db.execute("SELECT btn_text,btn_url FROM news WHERE id=?", (news,)).fetchone() if kind == 1 and news else None
+    if button and button[1]:
+        markup = {"inline_keyboard": [[{"text": button[0], "url": button[1]}]]}
+    elif kind in (VAL_INVITE, VAL_NEW_MAIL):
         query = {"view": "valentines"}
         if kind == VAL_INVITE:
             query["to"] = body
@@ -434,9 +448,11 @@ def run(db, api, admin_ids, token=None):
                         if error.code != 400:
                             raise
             remove_poll_messages(db, api)
-            for row, chat, body, kind, photo in db.execute("SELECT id,chat,body,broadcast,photo FROM deliveries ORDER BY (broadcast=11) DESC,id LIMIT 20").fetchall():
+            with db:
+                features.publish_due(db)
+            for row, chat, body, kind, photo, news in db.execute("SELECT id,chat,body,broadcast,photo,news FROM deliveries ORDER BY (broadcast=11) DESC,id LIMIT 20").fetchall():
                 try:
-                    deliver(db, api, chat, body, kind, photo, admin_ids, token)
+                    deliver(db, api, chat, body, kind, photo, admin_ids, token, news)
                 except ApiError as error:
                     if error.code not in (400, 403):
                         raise
@@ -463,11 +479,17 @@ def main(token=None, admin_text=None, status=print):
     if not token:
         raise SystemExit("Для запуску потрібен токен.")
     def api(method, **params):
+        upload = None
         if isinstance(params.get("photo"), bytes):
-            files = {"photo": ("news.jpg", params.pop("photo"), "image/jpeg")}
-            params["reply_markup"] = json.dumps(params["reply_markup"])
+            method, upload = "sendPhoto", {"photo": ("news.jpg", params.pop("photo"), "image/jpeg")}
+        elif isinstance(params.get("document"), tuple):
+            name, data = params.pop("document")
+            method, upload = "sendDocument", {"document": (name, data, "application/octet-stream")}
+        if upload:
+            if "reply_markup" in params:
+                params["reply_markup"] = json.dumps(params["reply_markup"])
             try:
-                response = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", data=params, files=files, timeout=50)
+                response = requests.post(f"https://api.telegram.org/bot{token}/{method}", data=params, files=upload, timeout=50)
                 try:
                     result = response.json()
                 except requests.exceptions.JSONDecodeError:
@@ -489,7 +511,7 @@ def main(token=None, admin_text=None, status=print):
         from panel import create_panel
         from waitress import create_server
         server = create_server(create_panel(database, token, admin_ids, publish, me.get("username")), host="0.0.0.0",
-                               port=int(os.getenv("PORT", "8080")), max_request_body_size=9*1024*1024)
+                               port=int(os.getenv("PORT", "8080")), max_request_body_size=17*1024*1024)
         threading.Thread(target=server.run, daemon=True).start()
         from mafia.web import start_clock as start_mafia_clock
         start_mafia_clock(database)

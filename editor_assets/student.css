@@ -1150,3 +1150,19 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- News actions & ideas ---------- */
+.news-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; white-space: normal; }
+.news-actions a.action {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 18px; border-radius: var(--radius-sm);
+  font-weight: 600; text-decoration: none;
+}
+.news-actions .secondary { min-height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ideas-view textarea { width: 100%; min-height: 96px; margin: 8px 0; resize: vertical; font: inherit; }
+#ideas-view .post p { margin: 0; }
+.idea-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.idea-vote { min-height: 40px; padding: 0 14px; background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--ink); }
+.idea-vote[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.idea-status { font-size: 0.82rem; color: var(--muted); }
+.idea-status[data-status="Прийнято"], .idea-status[data-status="Виконано"] { color: var(--accent); font-weight: 600; }

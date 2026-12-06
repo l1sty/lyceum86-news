@@ -5,12 +5,19 @@
   <button type="button" data-view="postview" aria-pressed="true" disabled><span data-icon="editor"></span>Публікації</button>
   <button type="button" data-view="pollview" aria-pressed="false" disabled><span data-icon="polls"></span>Опитування</button>
   <button type="button" data-view="caseview" aria-pressed="false" disabled><span data-icon="feedback"></span>Звернення</button>
+  <button type="button" data-view="ideaview" aria-pressed="false" disabled><span data-icon="bell"></span>Ідеї</button>
   <button type="button" data-view="statsview" aria-pressed="false" disabled><span data-icon="users"></span>Статистика</button>
  </div>
  <div class="editor-content" hidden>
   <section id="postview">
    <h2 id="title">Нова публікація</h2>
    <fieldset id="composer" disabled>
+    <div class="row template-row">
+     <label for="template">Шаблон</label>
+     <select id="template" aria-label="Обрати шаблон"><option value="">Без шаблону</option></select>
+     <button id="template-save" type="button">Зберегти текст як шаблон</button>
+     <button id="template-delete" type="button" hidden>Видалити шаблон</button>
+    </div>
     <div class="row">
      <label for="body">Текст новини</label>
      <small id="count">0 / 4000</small>
@@ -25,6 +32,32 @@
     </div>
     <figure id="thumbWrap" hidden></figure>
     <small>JPG, PNG або WebP · до 8 МБ</small>
+    <details id="extras" class="extras">
+     <summary>Файл, кнопка й опитування</summary>
+     <div class="row photo">
+      <label class="attach">
+       <span id="docLabel">Додати файл</span>
+       <input id="doc" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" aria-label="Обрати файл">
+      </label>
+      <button id="doc-remove" type="button" hidden>Прибрати</button>
+     </div>
+     <small>PDF, Word, Excel, PowerPoint, TXT або CSV · до 8 МБ</small>
+     <label>Кнопка під новиною
+      <input id="btn-text" maxlength="40" placeholder="Напр. Детальніше">
+     </label>
+     <label>Посилання кнопки
+      <input id="btn-url" type="url" inputmode="url" maxlength="500" placeholder="https://…">
+     </label>
+     <label>Опитування разом з новиною
+      <input id="poll-q" maxlength="300" placeholder="Запитання (необов’язково)">
+     </label>
+     <textarea id="poll-opts" aria-label="Варіанти опитування" placeholder="Варіанти — кожен з нового рядка"></textarea>
+    </details>
+    <div class="schedule">
+     <label class="check"><input type="checkbox" id="schedule-on"> Опублікувати пізніше</label>
+     <input id="schedule-at" type="datetime-local" aria-label="Дата й час публікації" hidden>
+     <small id="schedule-hint" hidden>Розсилка піде автоматично в обраний час (за вашим часовим поясом).</small>
+    </div>
     <button class="primary" id="review" disabled>Переглянути допис</button>
    </fieldset>
    <section id="confirmation" hidden>
@@ -32,6 +65,7 @@
      <strong>86 News</strong>
      <figure id="previewWrap" hidden></figure>
      <p id="previewText" class="copy"></p>
+     <ul id="previewExtras" class="meta"></ul>
     </article>
     <div class="actions">
      <button id="edit">До редагування</button>
@@ -40,6 +74,19 @@
    </section>
    <p id="status" class="notice" role="status"></p>
    <button id="next" hidden>Створити ще одну новину</button>
+   <div id="scheduledBox" hidden>
+    <div class="sectionbar"><h3>Заплановані публікації</h3></div>
+    <div id="scheduledList"></div>
+   </div>
+  </section>
+  <section id="ideaview" hidden>
+   <div class="sectionbar">
+    <h2>Ідеї учнів</h2>
+    <button data-refresh="ideas">Оновити</button>
+   </div>
+   <div id="ideasList"></div>
+   <p id="ideasError" class="notice" role="status"></p>
+   <button id="ideasMore" hidden>Показати ще</button>
   </section>
   <section id="pollview" hidden>
    <h2>Опитування</h2>
@@ -75,6 +122,12 @@
    <h2>Статистика аудиторії</h2>
    <dl id="audience-stats" class="metrics"></dl>
    <p id="stats-message" role="status"></p>
+   <h3>Новини: охоплення</h3>
+   <div id="news-stats"></div>
+   <h3>Популярні теми</h3>
+   <div id="topic-stats"></div>
+   <h3>Коли учні читають новини</h3>
+   <div id="hour-stats"></div>
   </section>
  </div>
  <dialog id="editor-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-message">

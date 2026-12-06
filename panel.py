@@ -59,6 +59,9 @@ def prepare_photo(upload):
         return output.getvalue()
 
 
+NEWS_PREFIX = "📰 86 News" + chr(10) * 2
+
+
 def create_panel(database, token, admins, publish, bot_username=None):
     app = Flask(__name__, template_folder="",
                 static_folder="editor_assets", static_url_path="/app/assets")
@@ -68,7 +71,9 @@ def create_panel(database, token, admins, publish, bot_username=None):
     register_mafia(app, database, token, telegram_user)
     from valentines import register as register_valentines
     register_valentines(app, database, token, bot_username)
-    app.config["MAX_CONTENT_LENGTH"] = 9 * 1024 * 1024
+    import features
+    features.register(app, database, token, prepare_photo)
+    app.config["MAX_CONTENT_LENGTH"] = 17 * 1024 * 1024
 
     def page_cursor():
         last_id = 2**63 - 1
@@ -100,10 +105,14 @@ def create_panel(database, token, admins, publish, bot_username=None):
 
     @app.get("/app/api/news")
     def student_news():
-        with closing(sqlite3.connect(database)) as db:
-            rows = db.execute("SELECT id,body,photo FROM news ORDER BY id DESC LIMIT 3")
-            return jsonify(items=[dict(id=i, body=body.removeprefix("📰 86 News\n\n"), photo=bool(photo))
-                                  for i, body, photo in rows])
+        with closing(sqlite3.connect(database, timeout=15)) as db, db:
+            rows = db.execute("SELECT id,body,photo,btn_text,btn_url,"
+                              "(SELECT name FROM documents WHERE documents.id=news.doc) FROM news ORDER BY id DESC LIMIT 3").fetchall()
+            db.executemany("INSERT OR IGNORE INTO news_views VALUES (?,?,?)",
+                           [(row[0], g.student, int(time.time())) for row in rows])
+        return jsonify(items=[dict(id=i, body=body.removeprefix(NEWS_PREFIX), photo=bool(photo),
+                                   button=dict(text=bt, url=bu) if bu else None, file=name)
+                              for i, body, photo, bt, bu, name in rows])
 
     @app.route("/app/api/profile", methods=["GET", "POST"])
     def student_profile():

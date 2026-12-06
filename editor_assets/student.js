@@ -42,6 +42,7 @@ const actions = {
   status: ['status', 'Статус', 'Перевірити за кодом'],
   subscribe: ['bell', 'Сповіщення', 'Оголошення в чаті'],
   editor: ['editor', 'Редакція', 'Новини, опитування та звернення', true],
+  ideas: ['cap', 'Ідеї', 'Пропонуйте й підтримуйте', false],
   mafia: ['hat', 'Мафія', 'Рольова гра для 6–12 учасників', true],
   valentines: ['heart', 'Валентинки', 'Анонімна пошта ліцею', true]
 };
@@ -58,18 +59,19 @@ let staff = params.get('editor') === '1' ? ['editor'] : [];
 // [title, intro, sectionTitle, tiles, header3dObject]
 const pages = {
   home: ['Простір ліцею', 'Новини, опитування та сервіси Одеського ліцею №86.', 'Сервіси ліцею', ['polls', 'feedback', 'status', 'subscribe'], null],
-  community: ['Спільнота', 'Голосуйте в опитуваннях і пишіть редакції.', '', ['polls', 'feedback', 'status'], 'community'],
+  community: ['Спільнота', 'Голосуйте в опитуваннях і пишіть редакції.', '', ['polls', 'ideas', 'feedback', 'status'], 'community'],
   entertainment: ['Розваги', 'Ігри з однокласниками та анонімна пошта.', '', ['mafia', 'valentines'], null],
   profile: ['Мій профіль', '', '', [], null],
   news: ['Останні новини', 'Оголошення редакції ліцею.', '', [], 'news'],
   polls: ['Опитування', 'Оберіть відповідь, щоб проголосувати.', '', [], 'polls'],
   feedback: ['Скарги та пропозиції', 'Напишіть редакції ліцею.', '', [], 'feedback'],
   status: ['Статус звернення', 'Введіть код, який отримали після надсилання.', '', [], 'status'],
+  ideas: ['Ідеї учнів', 'Пропонуйте зміни та підтримуйте ідеї однокласників.', '', [], 'community'],
   valentines: ['Анонімні валентинки', 'Отримувач побачить лише текст вашої валентинки.', '', [], 'heart'],
   editor: ['Редакція', '', '', [], 'editor']
 };
 
-const parentPages = { news: 'home', editor: 'home', valentines: 'entertainment', feedback: 'community', polls: 'community', status: 'community' };
+const parentPages = { news: 'home', editor: 'home', valentines: 'entertainment', feedback: 'community', polls: 'community', status: 'community', ideas: 'community' };
 const tabOrder = ['home', 'community', 'entertainment', 'profile'];
 const notice = document.querySelector('#notice');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -419,6 +421,93 @@ async function loadPolls() {
   }
 }
 
+/* ---------- Ideas ---------- */
+let ideaLoad = 0;
+function drawIdeas(items) {
+  const list = document.querySelector('#ideas-list');
+  list.replaceChildren();
+  if (!items.length) list.textContent = 'Ідей поки немає. Станьте першим!';
+  for (const idea of items) {
+    const card = document.createElement('article');
+    card.className = 'post idea';
+    const text = document.createElement('p');
+    text.textContent = idea.body;
+    const meta = document.createElement('div');
+    meta.className = 'idea-meta';
+    const vote = document.createElement('button');
+    vote.type = 'button';
+    vote.className = 'idea-vote';
+    const label = () => (idea.voted ? '👍 Підтримано · ' : '👍 Підтримати · ') + idea.votes;
+    vote.textContent = label();
+    vote.setAttribute('aria-pressed', idea.voted);
+    vote.onclick = async () => {
+      vote.disabled = true;
+      try {
+        const result = await requestData('ideas/' + idea.id + '/vote', { on: idea.voted ? '0' : '1' });
+        idea.votes = result.votes;
+        idea.voted = result.voted;
+        vote.textContent = label();
+        vote.setAttribute('aria-pressed', idea.voted);
+        haptic('success');
+      } catch (error) {
+        notice.textContent = error.message;
+        haptic('error');
+      } finally {
+        vote.disabled = false;
+      }
+    };
+    meta.append(vote);
+    if (idea.status !== 'На розгляді' || idea.own) {
+      const badge = document.createElement('span');
+      badge.className = 'idea-status';
+      badge.dataset.status = idea.status;
+      badge.textContent = (idea.own ? 'Ваша ідея · ' : '') + idea.status;
+      meta.append(badge);
+    }
+    card.append(text, meta);
+    list.append(card);
+  }
+}
+
+async function loadIdeas() {
+  const generation = ++ideaLoad;
+  const list = document.querySelector('#ideas-list');
+  list.textContent = 'Завантажуємо ідеї…';
+  try {
+    const { items } = await requestData('ideas');
+    if (generation === ideaLoad) drawIdeas(items);
+  } catch (error) {
+    if (generation === ideaLoad) retryState(list, error.message, loadIdeas);
+  }
+}
+
+const ideaForm = document.querySelector('#idea-form');
+const ideaText = ideaForm.elements.text;
+ideaText.addEventListener('input', () => {
+  document.querySelector('#idea-count').textContent = ideaText.value.length + ' / 500 · до 3 ідей на добу';
+});
+ideaForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = ideaForm.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  notice.textContent = '';
+  try {
+    const { items } = await requestData('ideas', { text: ideaText.value.trim() });
+    ideaForm.reset();
+    ideaText.dispatchEvent(new Event('input'));
+    ++ideaLoad;
+    drawIdeas(items);
+    notice.textContent = 'Дякуємо! Ідею опубліковано.';
+    haptic('success');
+  } catch (error) {
+    notice.textContent = error.message;
+    haptic('error');
+  } finally {
+    submit.disabled = false;
+  }
+});
+
 /* ---------- News Feed ---------- */
 let feedRequest;
 let photos = [];
@@ -442,6 +531,26 @@ async function loadPhoto(figure, id, signal) {
   }
 }
 
+async function downloadFile(item, button) {
+  button.disabled = true;
+  try {
+    const response = await studentRequest('news/' + item.id + '/file');
+    if (!response.ok) throw new Error();
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = item.file;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch {
+    notice.textContent = 'Не вдалося завантажити файл. Спробуйте ще раз.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadNews() {
   const feed = document.querySelector('#feed');
   const controller = feedRequest = new AbortController();
@@ -457,6 +566,31 @@ async function loadNews() {
       article.className = 'post';
       article.textContent = item.body;
       feed.append(article);
+      if (item.button || item.file) {
+        const actionsRow = document.createElement('div');
+        actionsRow.className = 'news-actions';
+        if (item.button) {
+          const link = document.createElement('a');
+          link.className = 'action';
+          link.textContent = item.button.text;
+          link.href = item.button.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.onclick = event => {
+            if (telegram?.openLink) { event.preventDefault(); telegram.openLink(item.button.url); }
+          };
+          actionsRow.append(link);
+        }
+        if (item.file) {
+          const file = document.createElement('button');
+          file.type = 'button';
+          file.className = 'secondary';
+          file.textContent = '📎 ' + item.file;
+          file.onclick = () => downloadFile(item, file);
+          actionsRow.append(file);
+        }
+        article.append(actionsRow);
+      }
       if (item.photo) {
         const figure = document.createElement('figure');
         figure.className = 'news-photo';
@@ -571,6 +705,7 @@ function render(focus) {
   document.querySelector('#case-view').hidden = key !== 'feedback';
   document.querySelector('#poll-view').hidden = key !== 'polls';
   document.querySelector('#val-view').hidden = key !== 'valentines';
+  document.querySelector('#ideas-view').hidden = key !== 'ideas';
   if (key === 'valentines') valentinesInbox.refresh();
   document.querySelector('#lookup-view').hidden = key !== 'status';
 
@@ -583,6 +718,7 @@ function render(focus) {
 
   if (key === 'news') loadNews();
   if (key === 'polls') loadPolls();
+  if (key === 'ideas') loadIdeas();
 
   const heading = document.querySelector('#heading');
   heading.textContent = title;
