@@ -64,6 +64,7 @@ class Features(unittest.TestCase):
         student = self.call(STUDENT, "get", "/app/api/news")["items"][0]
         self.assertEqual(student["button"]["url"], "https://example.com/a")
         self.assertEqual(student["file"], "Розклад.pdf")
+        self.assertAlmostEqual(student["ts"], time.time(), delta=60)
         download = self.client.get(f"/app/api/news/{student['id']}/file", headers={"X-Telegram-Init-Data": signed(STUDENT)})
         self.assertEqual(download.data, b"%PDF-1.4")
 

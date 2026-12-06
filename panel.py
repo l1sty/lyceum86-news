@@ -106,13 +106,13 @@ def create_panel(database, token, admins, publish, bot_username=None):
     @app.get("/app/api/news")
     def student_news():
         with closing(sqlite3.connect(database, timeout=15)) as db, db:
-            rows = db.execute("SELECT id,body,photo,btn_text,btn_url,"
+            rows = db.execute("SELECT id,body,photo,btn_text,btn_url,ts,"
                               "(SELECT name FROM documents WHERE documents.id=news.doc) FROM news ORDER BY id DESC LIMIT 3").fetchall()
             db.executemany("INSERT OR IGNORE INTO news_views VALUES (?,?,?)",
                            [(row[0], g.student, int(time.time())) for row in rows])
         return jsonify(items=[dict(id=i, body=body.removeprefix(NEWS_PREFIX), photo=bool(photo),
-                                   button=dict(text=bt, url=bu) if bu else None, file=name)
-                              for i, body, photo, bt, bu, name in rows])
+                                   button=dict(text=bt, url=bu) if bu else None, file=name, ts=ts)
+                              for i, body, photo, bt, bu, ts, name in rows])
 
     @app.route("/app/api/profile", methods=["GET", "POST"])
     def student_profile():

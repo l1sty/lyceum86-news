@@ -564,7 +564,14 @@ async function loadNews() {
     for (const item of data.items) {
       const article = document.createElement('article');
       article.className = 'post';
-      article.textContent = item.body;
+      if (item.ts) {
+        const stamp = document.createElement('time');
+        stamp.className = 'post-date';
+        stamp.dateTime = new Date(item.ts * 1000).toISOString();
+        stamp.textContent = new Date(item.ts * 1000).toLocaleString('uk-UA', { dateStyle: 'long', timeStyle: 'short' });
+        article.append(stamp, document.createElement('br'));
+      }
+      article.append(item.body);
       feed.append(article);
       if (item.button || item.file) {
         const actionsRow = document.createElement('div');

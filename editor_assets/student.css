@@ -1166,3 +1166,4 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
 .idea-vote[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .idea-status { font-size: 0.82rem; color: var(--muted); }
 .idea-status[data-status="Прийнято"], .idea-status[data-status="Виконано"] { color: var(--accent); font-weight: 600; }
+.post-date { display: inline-block; margin-bottom: 8px; font-size: 0.82rem; color: var(--muted); }
