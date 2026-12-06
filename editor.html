@@ -6,6 +6,7 @@
   <button type="button" data-view="pollview" aria-pressed="false" disabled><span data-icon="polls"></span>Опитування</button>
   <button type="button" data-view="caseview" aria-pressed="false" disabled><span data-icon="feedback"></span>Звернення</button>
   <button type="button" data-view="ideaview" aria-pressed="false" disabled><span data-icon="bell"></span>Ідеї</button>
+  <button type="button" data-view="eventview" aria-pressed="false" disabled><span data-icon="calendar"></span>Події</button>
   <button type="button" data-view="statsview" aria-pressed="false" disabled><span data-icon="users"></span>Статистика</button>
  </div>
  <div class="editor-content" hidden>
@@ -117,6 +118,29 @@
    <div id="casesList"></div>
    <p id="casesError" class="notice" role="status"></p>
    <button id="casesMore" hidden>Показати ще</button>
+  </section>
+  <section id="eventview" hidden>
+   <h2>Календар подій</h2>
+   <div class="pollgrid">
+    <form id="eventform">
+     <label>Назва<input name="title" maxlength="120" required placeholder="Напр. Новорічний концерт"></label>
+     <label>Дата й час<input id="event-at" type="datetime-local" required></label>
+     <label>Місце<input name="place" maxlength="120" placeholder="Актова зала"></label>
+     <label>Опис<textarea name="note" maxlength="500" placeholder="Що варто знати учням (необов’язково)"></textarea></label>
+     <small>Учні можуть увімкнути нагадування: бот напише за добу або за годину до початку.</small>
+     <button class="primary">Додати подію</button>
+     <p id="eventmsg" role="status" class="notice"></p>
+    </form>
+    <div class="results">
+     <div class="sectionbar">
+      <h3>Заплановані</h3>
+      <button data-refresh="events">Оновити</button>
+     </div>
+     <div id="eventsList"></div>
+     <p id="eventsError" class="notice" role="status"></p>
+     <button id="eventsMore" hidden>Показати ще</button>
+    </div>
+   </div>
   </section>
   <section id="statsview" hidden>
    <h2>Статистика аудиторії</h2>

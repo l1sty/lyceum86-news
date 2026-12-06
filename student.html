@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#16181e">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark light">
 <title>Одеський ліцей №86</title>
 <script>
 (() => {
   const root = document.documentElement;
-  let scheme = 'auto', lite = null;
-  try { scheme = localStorage.getItem('lyceum-scheme') || 'auto'; lite = localStorage.getItem('lyceum-lite'); } catch {}
+  let scheme = 'auto';
+  try { scheme = localStorage.getItem('lyceum-scheme') || 'auto'; localStorage.removeItem('lyceum-lite'); } catch {}
   if (scheme === 'auto') {
     let bg;
     try {
@@ -28,7 +28,8 @@
   const n = navigator;
   const weak = n.connection?.saveData || (n.deviceMemory && n.deviceMemory <= 2) ||
     (n.hardwareConcurrency && n.hardwareConcurrency <= 3) || /Telegram-Android\/[\d.]+ \([^)]*;\s*LOW\)/.test(n.userAgent);
-  if (lite === 'on' || (lite === null && weak)) root.dataset.lite = '';
+  // Weak devices get static images instead of live 3D automatically.
+  if (weak) root.dataset.lite = '';
 })();
 </script>
 <link rel="preload" href="/game/assets/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
@@ -43,18 +44,19 @@
 <script defer src="/app/assets/student.js"></script>
 </head>
 <body data-initial-page="{{ initial_page }}">
+<div class="ground" aria-hidden="true"></div>
 <div class="app">
 <header class="topbar">
  <button type="button" class="nav-back" id="nav-back" aria-label="Назад" hidden><i data-icon="back"></i></button>
  <a class="crest" href="#home" aria-label="Одеський ліцей №86, головна">
   <span class="crest-mark" aria-hidden="true">86</span><span class="crest-name">Ліцей №86</span>
  </a>
- <a class="avatar" href="#profile" aria-label="Мій профіль"><span id="avatar-initial" aria-hidden="true"><i data-icon="user"></i></span></a>
+ <a class="avatar" href="#profile" aria-label="Мій профіль"><span id="avatar-initial" aria-hidden="true"><i data-icon="user"></i></span><img alt="" hidden></a>
 </header>
 <main>
 <div class="page-head">
  <div class="page-titles">
-  <h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','valentines':'Анонімні валентинки'}.get(initial_page,'Простір ліцею') }}</h1>
+  <h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','valentines':'Анонімні валентинки','events':'Календар подій'}.get(initial_page,'Простір ліцею') }}</h1>
   <p class="intro" hidden></p>
  </div>
  <div class="head-object obj" data-interactive aria-hidden="true" hidden><img alt="" decoding="async"></div>
@@ -72,10 +74,11 @@
 
 <section id="profile-stats" hidden aria-labelledby="profile-name">
  <div class="profile-card">
-  <div class="profile-object obj" data-object="cap" data-interactive aria-hidden="true"><img alt="" src="/app/assets/objects/cap.webp" decoding="async" loading="lazy"></div>
+  <div class="profile-photo" aria-hidden="true"><span class="profile-initial"><i data-icon="user"></i></span><img alt="" hidden></div>
   <div class="profile-who">
+   <small class="profile-source"><i data-icon="telegram"></i>Акаунт Telegram</small>
    <strong id="profile-name">Учень ліцею</strong>
-   <span id="profile-handle" hidden></span>
+   <a id="profile-handle" hidden></a>
    <span id="telegram-id" hidden></span>
   </div>
  </div>
@@ -84,6 +87,8 @@
   <div><dt>Підписка на новини</dt><dd id="subscription">—</dd></div>
  </dl>
  <div id="stats-note" role="status"></div>
+ <div class="badges-head"><h2 id="badges-title">Досягнення</h2><span id="badges-count"></span></div>
+ <div class="badges" id="badges" role="list" aria-labelledby="badges-title"></div>
  <h2 id="settings-title">Налаштування</h2>
  <div class="settings" role="group" aria-labelledby="settings-title">
   <div class="setting">
@@ -102,10 +107,6 @@
     <label><input type="radio" name="scheme" value="light"><span>Світле</span></label>
    </div>
   </fieldset>
-  <div class="setting">
-   <span class="setting-text"><strong id="lite-label">Полегшений режим</strong><small>Статичні зображення замість 3D. Менше навантаження на батарею</small></span>
-   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="lite-label" id="lite-switch"></button>
-  </div>
   <div class="setting" id="fullscreen-setting" hidden>
    <span class="setting-text"><strong id="fullscreen-label">Повний екран</strong><small>Застосунок займе весь екран телефона</small></span>
    <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="fullscreen-label" id="fullscreen-switch"></button>
@@ -114,7 +115,8 @@
 </section>
 
 <h2 id="section-title"></h2><div class="grid"></div>
-<div id="feed" hidden aria-live="polite"></div>
+<div id="feed" hidden></div>
+<button type="button" class="val-secondary feed-more" id="feed-more" hidden>Показати раніші</button>
 <div id="poll-view" hidden aria-live="polite"></div>
 
 <section id="ideas-view" hidden>
@@ -151,6 +153,10 @@
  <button type="button" class="val-secondary" id="val-more" hidden>Показати раніші</button>
 </section>
 
+<section id="events-view" hidden>
+ <div id="events-list"></div>
+</section>
+
 <section id="lookup-view" hidden>
  <form id="lookup-form" class="post">
   <label>Приватний код<input name="code" maxlength="16" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код з повідомлення бота"></label>
@@ -184,13 +190,13 @@
 </main>
 <nav class="bottom-nav" aria-label="Основна навігація">
  <span class="nav-indicator" aria-hidden="true"></span>
- <a href="#home"><i data-icon="home"></i><span>Головна</span></a>
- <a href="#community"><i data-icon="users"></i><span>Спільнота</span></a>
- <a href="#entertainment"><i data-icon="game"></i><span>Розваги</span></a>
- <a href="#profile"><i data-icon="user"></i><span>Профіль</span></a>
+ <a href="#home"><span class="nav-obj obj" data-object="house" aria-hidden="true"><img alt="" src="/app/assets/objects/house.webp" decoding="async"></span><span class="nav-label">Головна</span></a>
+ <a href="#community"><span class="nav-obj obj" data-object="community" aria-hidden="true"><img alt="" src="/app/assets/objects/community.webp" decoding="async"></span><span class="nav-label">Спільнота</span></a>
+ <a href="#entertainment"><span class="nav-obj obj" data-object="dice" aria-hidden="true"><img alt="" src="/app/assets/objects/dice.webp" decoding="async"></span><span class="nav-label">Розваги</span></a>
 </nav>
 </div>
 
+<div class="ptr" aria-hidden="true"><i data-icon="refresh"></i></div>
 <noscript>Увімкніть JavaScript, щоб відкрити простір ліцею.</noscript>
 
 </body>

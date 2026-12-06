@@ -211,6 +211,7 @@ export function initializeEditor(workspace, authHeaders) {
     if (tab.dataset.view === 'caseview' && !pages.cases) loadList('cases');
     if (tab.dataset.view === 'ideaview' && !pages.ideas) loadList('ideas');
     if (tab.dataset.view === 'statsview') loadStats();
+    if (tab.dataset.view === 'eventview') loadList('events');
   };
 
   async function loadStats() {
@@ -353,6 +354,21 @@ export function initializeEditor(workspace, authHeaders) {
       catch (err) { note.textContent = err.message; remove.disabled = false; }
     };
   }
+  function renderEvent(item, parent) {
+    const article = node('article', undefined, parent, 'item');
+    node('h3', item.title, article);
+    const past = item.starts * 1000 < Date.now();
+    node('small', fmt(item.starts) + (item.place ? ' · ' + item.place : '') + ' · нагадувань: ' + item.reminders +
+      (past ? ' · минула' : ''), article);
+    if (item.note) node('p', item.note, article);
+    const remove = node('button', 'Видалити подію', article);
+    remove.onclick = async () => {
+      if (!await confirmAction(remove, 'Видалити подію?', '«' + item.title + '». Нагадування учням не надійдуть.', 'Видалити')) return;
+      remove.disabled = true;
+      try { await call({method:'DELETE'}, '/api/events/' + item.id); article.remove(); }
+      catch (err) { el('eventsError').textContent = err.message; remove.disabled = false; }
+    };
+  }
   function renderCase(item, parent) {
     const card = node('details',undefined,parent);
     const summary = node('summary','№ '+item.id+' · '+item.body.split('\n')[0]+' — '+item.state,card);
@@ -400,9 +416,10 @@ export function initializeEditor(workspace, authHeaders) {
       if (pages[kind]!==generation) return;
       if (!before) list.replaceChildren();
       more.hidden=true;
-      const draw=kind==='polls'?renderPoll:kind==='ideas'?renderIdea:renderCase;
+      const draw={polls:renderPoll,ideas:renderIdea,events:renderEvent}[kind]||renderCase;
       result.items.forEach(item=>draw(item,list));
-      if (!before && !result.items.length) node('p',kind==='polls'?'Опитувань поки немає':kind==='ideas'?'Ідей поки немає':'Звернень поки немає',list,'meta');
+      const empty={polls:'Опитувань поки немає',ideas:'Ідей поки немає',events:'Подій поки немає'}[kind]||'Звернень поки немає';
+      if (!before && !result.items.length) node('p',empty,list,'meta');
       if (result.has_more) {more.hidden=false;more.onclick=()=>loadList(kind,result.items.at(-1).id);}
     } catch(e){if(pages[kind]===generation) error.textContent=e.message;}
     finally{
@@ -435,6 +452,23 @@ export function initializeEditor(workspace, authHeaders) {
       await loadList('polls');
     } catch(e){el('pollmsg').textContent=e.message;}
     finally{controls.forEach(control=>control.disabled=false);}
+  };
+
+  el('eventform').onsubmit = async ev => {
+    ev.preventDefault();
+    const form = ev.currentTarget, data = new FormData(form);
+    const starts = new Date(el('event-at').value).getTime();
+    if (!Number.isFinite(starts)) { el('eventmsg').textContent = 'Вкажіть дату й час події.'; return; }
+    data.set('starts', String(Math.floor(starts / 1000)));
+    const controls = [...form.querySelectorAll('input,textarea,button')];
+    controls.forEach(control => control.disabled = true);
+    try {
+      await call({method:'POST', body:data}, '/api/events');
+      form.reset();
+      el('eventmsg').textContent = 'Подію додано в календар учнів';
+      await loadList('events');
+    } catch (e) { el('eventmsg').textContent = e.message; }
+    finally { controls.forEach(control => control.disabled = false); }
   };
 
   const access = el('editor-access');

@@ -1,5 +1,8 @@
-"""Розширення редакції: відкладені публікації, вкладення, статистика новин, ідеї учнів."""
+"""Розширення: відкладені публікації, вкладення, статистика новин, ідеї учнів,
+реакції на новини, календар подій з нагадуваннями та досягнення учнів."""
+import calendar
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import re
@@ -16,6 +19,22 @@ MAX_DOC = 8 * 1024 * 1024
 MAX_SCHEDULE = 90 * 86400
 IDEA_STATUSES = ("На розгляді", "Прийнято", "Виконано", "Відхилено")
 IDEAS_PER_DAY = 3
+EVENT_REMINDER = 13
+REACTIONS = ("👍", "❤️", "🔥", "😂")
+MONTHS = ("січня", "лютого", "березня", "квітня", "травня", "червня",
+          "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+# (id, назва, умова, 3D-об'єкт, лічильник, мета)
+BADGES = (
+    ("subscriber", "На зв’язку", "Підписатися на новини", "bell", "subscribed", 1),
+    ("reader", "Читач", "Прочитати 10 новин у застосунку", "news", "news", 10),
+    ("first_vote", "Перший голос", "Проголосувати в опитуванні", "polls", "polls", 1),
+    ("voter", "Голос ліцею", "Проголосувати в 10 опитуваннях", "trophy", "polls", 10),
+    ("reactions", "Емоції", "Поставити 10 реакцій на новини", "heart", "reactions", 10),
+    ("idea", "Ідейний", "Запропонувати ідею", "cap", "ideas", 1),
+    ("accepted", "Ідею прийнято", "Редакція прийняла вашу ідею", "star", "accepted", 1),
+    ("support", "Підтримка", "Підтримати 5 ідей однокласників", "community", "supported", 5),
+    ("planner", "Планувальник", "Увімкнути 3 нагадування про події", "calendar", "reminders", 3),
+)
 
 
 def initialize(db):
@@ -31,6 +50,15 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, author INTEGER NOT NULL, body TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'На розгляді', created INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS idea_votes (idea INTEGER, voter INTEGER, PRIMARY KEY(idea, voter));
+        CREATE TABLE IF NOT EXISTS news_reactions (news INTEGER, voter INTEGER, kind TEXT NOT NULL,
+            PRIMARY KEY(news, voter));
+        CREATE INDEX IF NOT EXISTS news_reactions_voter ON news_reactions(voter);
+        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+            place TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', starts INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS events_starts ON events(starts);
+        CREATE TABLE IF NOT EXISTS event_reminders (event INTEGER, chat INTEGER, remind_at INTEGER NOT NULL,
+            sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(event, chat));
+        CREATE INDEX IF NOT EXISTS event_reminders_due ON event_reminders(sent, remind_at);
     """)
     columns = {
         "news": ("ts INTEGER", "recipients INTEGER", "btn_text TEXT", "btn_url TEXT", "doc INTEGER"),
@@ -77,6 +105,94 @@ def publish_due(db, now=None):
         publish_post(db, body, photo, button, doc, poll, now)
         db.execute("DELETE FROM scheduled_posts WHERE id=?", (pid,))
     return len(rows)
+
+
+# ---------- Реакції ----------
+def news_reactions(db, ids, uid):
+    """{news_id: (лічильники за емодзі, реакція учня або None)}"""
+    result = {i: ({}, None) for i in ids}
+    if not ids:
+        return result
+    marks = ",".join("?" * len(ids))
+    for news, kind, count in db.execute(f"SELECT news,kind,COUNT(*) FROM news_reactions WHERE news IN ({marks}) "
+                                        "GROUP BY news,kind", ids):
+        result[news][0][kind] = count
+    for news, kind in db.execute(f"SELECT news,kind FROM news_reactions WHERE voter=? AND news IN ({marks})",
+                                 (uid, *ids)):
+        result[news] = (result[news][0], kind)
+    return result
+
+
+# ---------- Календар подій ----------
+def kyiv_time(ts):
+    """Час у Києві без tzdata: UTC+2, влітку UTC+3 (з останньої неділі березня до останньої неділі жовтня, 01:00 UTC)."""
+    year = time.gmtime(ts).tm_year
+
+    def switch(month):
+        last = calendar.monthrange(year, month)[1]
+        day = last - (calendar.weekday(year, month, last) + 1) % 7
+        return calendar.timegm((year, month, day, 1, 0, 0))
+    offset = 3 if switch(3) <= ts < switch(10) else 2
+    return datetime.fromtimestamp(ts, timezone(timedelta(hours=offset)))
+
+
+def event_when(starts, now):
+    moment, today = kyiv_time(starts), kyiv_time(now).date()
+    clock = moment.strftime("%H:%M")
+    if moment.date() == today:
+        return "сьогодні о " + clock
+    if moment.date() == today + timedelta(days=1):
+        return "завтра о " + clock
+    return f"{moment.day} {MONTHS[moment.month - 1]} о {clock}"
+
+
+def reminder_time(starts, now):
+    """Нагадуємо за добу, а якщо вже пізно — за годину. None: подія надто близько."""
+    for lead in (86400, 3600):
+        if starts - lead > now + 60:
+            return starts - lead
+    return None
+
+
+def queue_event_reminders(db, now=None):
+    now = int(time.time() if now is None else now)
+    rows = db.execute("""SELECT r.event,r.chat,e.title,e.place,e.starts FROM event_reminders r
+                         JOIN events e ON e.id=r.event WHERE r.sent=0 AND r.remind_at<=? LIMIT 50""", (now,)).fetchall()
+    for event, chat, title, place, starts in rows:
+        if starts > now:
+            text = f"🔔 Нагадування\n\n{title}\n{event_when(starts, now).capitalize()}" + (f"\n📍 {place}" if place else "")
+            db.execute("INSERT INTO deliveries(chat,body,broadcast) VALUES (?,?,?)", (chat, text, EVENT_REMINDER))
+        db.execute("UPDATE event_reminders SET sent=1 WHERE event=? AND chat=?", (event, chat))
+    return len(rows)
+
+
+def parse_event(form, now):
+    title = form.get("title", "").strip()
+    place = form.get("place", "").strip()
+    note = re.sub(r"\n{3,}", "\n\n", form.get("note", "").strip())
+    starts = form.get("starts", "").strip()
+    if not 1 <= len(title) <= 120 or len(place) > 120 or len(note) > 500:
+        raise ValueError("Назва до 120 знаків, місце до 120, опис до 500.")
+    if not starts.isdecimal() or len(starts) > 12 or not now - 86400 <= int(starts) <= now + 400 * 86400:
+        raise ValueError("Вкажіть дату й час події (не пізніше ніж через рік).")
+    return title, place, note, int(starts)
+
+
+# ---------- Досягнення ----------
+def achievements(db, uid):
+    counts = dict(zip(("subscribed", "news", "polls", "reactions", "ideas", "accepted", "supported", "reminders"),
+                      db.execute("""SELECT
+        EXISTS(SELECT 1 FROM subscribers WHERE chat=:u),
+        (SELECT COUNT(*) FROM news_views WHERE viewer=:u),
+        (SELECT COUNT(*) FROM votes WHERE voter=:u),
+        (SELECT COUNT(*) FROM news_reactions WHERE voter=:u),
+        (SELECT COUNT(*) FROM ideas WHERE author=:u),
+        (SELECT COUNT(*) FROM ideas WHERE author=:u AND status IN ('Прийнято','Виконано')),
+        (SELECT COUNT(*) FROM idea_votes v JOIN ideas i ON i.id=v.idea WHERE v.voter=:u AND i.author!=:u),
+        (SELECT COUNT(*) FROM event_reminders WHERE chat=:u)""", {"u": uid}).fetchone()))
+    return [dict(id=key, title=title, text=text, object=kind, goal=goal,
+                 progress=min(counts[counter], goal), done=counts[counter] >= goal)
+            for key, title, text, kind, counter, goal in BADGES]
 
 
 def document_name(raw):
@@ -265,6 +381,83 @@ def register(app, database, token, prepare_photo):
                 return jsonify(error="Ідею не знайдено."), 404
             db.execute("DELETE FROM idea_votes WHERE idea=?", (iid,))
         return jsonify(ok=True)
+
+    # ---------- Редактор: календар подій ----------
+    @api.route("/api/events", methods=["GET", "POST"])
+    def editor_events():
+        now = int(time.time())
+        with closing(connect()) as db, db:
+            if request.method == "POST":
+                try:
+                    event = parse_event(request.form, now)
+                except ValueError as error:
+                    return jsonify(error=str(error)), 400
+                if db.execute("SELECT COUNT(*) FROM events WHERE starts>?", (now,)).fetchone()[0] >= 200:
+                    return jsonify(error="Забагато запланованих подій. Видаліть непотрібні."), 400
+                db.execute("INSERT INTO events(title,place,note,starts) VALUES (?,?,?,?)", event)
+            rows = db.execute("""SELECT e.id,e.title,e.place,e.note,e.starts,
+                                        (SELECT COUNT(*) FROM event_reminders r WHERE r.event=e.id)
+                                 FROM events e WHERE e.starts>? ORDER BY e.starts,e.id LIMIT 100""",
+                              (now - 30 * 86400,)).fetchall()
+        return jsonify(items=[dict(id=i, title=t, place=p, note=n, starts=s, reminders=r)
+                              for i, t, p, n, s, r in rows])
+
+    @api.delete("/api/events/<int:eid>")
+    def delete_event(eid):
+        with closing(connect()) as db, db:
+            if not db.execute("DELETE FROM events WHERE id=?", (eid,)).rowcount:
+                return jsonify(error="Подію не знайдено."), 404
+            db.execute("DELETE FROM event_reminders WHERE event=?", (eid,))
+        return jsonify(ok=True)
+
+    # ---------- Учні: календар подій ----------
+    @api.get("/app/api/events")
+    def student_events():
+        now = int(time.time())
+        with closing(connect()) as db:
+            rows = db.execute("""SELECT e.id,e.title,e.place,e.note,e.starts,r.remind_at
+                                 FROM events e LEFT JOIN event_reminders r ON r.event=e.id AND r.chat=?
+                                 WHERE e.starts>? ORDER BY e.starts,e.id LIMIT 60""",
+                              (g.student, now - 3 * 3600)).fetchall()
+        return jsonify(items=[dict(id=i, title=t, place=p, note=n, starts=s, reminder=r,
+                                   can_remind=reminder_time(s, now) is not None)
+                              for i, t, p, n, s, r in rows])
+
+    @api.post("/app/api/events/<int:eid>/remind")
+    def remind_event(eid):
+        now = int(time.time())
+        on = request.form.get("on") == "1"
+        with closing(connect()) as db, db:
+            row = db.execute("SELECT starts FROM events WHERE id=?", (eid,)).fetchone()
+            if not row:
+                return jsonify(error="Подію не знайдено."), 404
+            if not on:
+                db.execute("DELETE FROM event_reminders WHERE event=? AND chat=? AND sent=0", (eid, g.student))
+                return jsonify(reminder=None)
+            remind_at = reminder_time(row[0], now)
+            if remind_at is None:
+                return jsonify(error="Подія вже скоро — нагадування не встигне."), 400
+            db.execute("""INSERT INTO event_reminders(event,chat,remind_at) VALUES (?,?,?)
+                          ON CONFLICT(event,chat) DO UPDATE SET remind_at=excluded.remind_at, sent=0""",
+                       (eid, g.student, remind_at))
+        return jsonify(reminder=remind_at)
+
+    # ---------- Учні: реакції на новини ----------
+    @api.post("/app/api/news/<int:news_id>/react")
+    def react(news_id):
+        kind = request.form.get("kind", "")
+        if kind and kind not in REACTIONS:
+            return jsonify(error="Невідома реакція."), 400
+        with closing(connect()) as db, db:
+            if not db.execute("SELECT 1 FROM news WHERE id=?", (news_id,)).fetchone():
+                return jsonify(error="Новину не знайдено."), 404
+            if kind:
+                db.execute("""INSERT INTO news_reactions VALUES (?,?,?)
+                              ON CONFLICT(news,voter) DO UPDATE SET kind=excluded.kind""", (news_id, g.student, kind))
+            else:
+                db.execute("DELETE FROM news_reactions WHERE news=? AND voter=?", (news_id, g.student))
+            counts, mine = news_reactions(db, [news_id], g.student)[news_id]
+        return jsonify(reactions=counts, reaction=mine)
 
     # ---------- Учні: файли новин ----------
     @api.get("/app/api/news/<int:news_id>/file")

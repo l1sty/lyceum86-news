@@ -361,6 +361,9 @@ def deliver(db, api, chat, body, kind, photo, admin_ids, token=None, news=None):
         url = panel_url().rstrip("/") + "/app/?" + urlencode(query)
         label = "Написати валентинку" if kind == VAL_INVITE else "Прочитати валентинки"
         markup = {"inline_keyboard": [[{"text": label, "web_app": {"url": url}}]]}
+    elif kind == features.EVENT_REMINDER and panel_url().startswith("https://"):
+        markup = {"inline_keyboard": [[{"text": "Календар подій",
+                                        "web_app": {"url": panel_url().rstrip("/") + "/app/?view=events"}}]]}
     elif kind == 8:
         markup = {"inline_keyboard": [[{"text": "Відкрити Мафію",
                                         "web_app": {"url": panel_url().rstrip("/") + "/mafia/"}}]]}
@@ -450,6 +453,7 @@ def run(db, api, admin_ids, token=None):
             remove_poll_messages(db, api)
             with db:
                 features.publish_due(db)
+                features.queue_event_reminders(db)
             for row, chat, body, kind, photo, news in db.execute("SELECT id,chat,body,broadcast,photo,news FROM deliveries ORDER BY (broadcast=11) DESC,id LIMIT 20").fetchall():
                 try:
                     deliver(db, api, chat, body, kind, photo, admin_ids, token, news)

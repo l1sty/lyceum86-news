@@ -160,5 +160,119 @@ class Features(unittest.TestCase):
         self.call(STUDENT, "get", "/api/ideas", status=403)
 
 
+    def test_profile_shows_telegram_account_and_photo(self):
+        from unittest.mock import patch
+        def post(url, json=None, timeout=None):
+            response = Mock()
+            if url.endswith("/getChat"):
+                response.json.return_value = {"result": {"id": STUDENT, "first_name": "Олена", "last_name": "Коваль",
+                                                         "username": "olena_k", "photo": {"small_file_id": "S1"}}}
+            else:
+                response.json.return_value = {"result": {"file_path": "photos/1.jpg"}}
+            return response
+        download = Mock(content=b"JPEG")
+        with patch("panel.requests.post", side_effect=post) as api, patch("panel.requests.get", return_value=download):
+            profile = self.call(STUDENT, "get", "/app/api/profile")
+            self.assertEqual(profile["account"], {"name": "Олена Коваль", "username": "olena_k", "photo": True})
+            self.assertNotIn("S1", json.dumps(profile))
+            photo = self.client.get("/app/api/avatar", headers={"X-Telegram-Init-Data": signed(STUDENT)})
+            self.assertEqual((photo.status_code, photo.data), (200, b"JPEG"))
+            self.call(STUDENT, "get", "/app/api/profile")
+            self.assertEqual([c.args[0].rsplit("/", 1)[1] for c in api.call_args_list], ["getChat", "getFile"])
+        self.assertEqual(self.client.get("/app/api/avatar").status_code, 403)
+
+    def test_profile_without_telegram_account(self):
+        from unittest.mock import patch
+        import requests
+        with patch("panel.requests.post", side_effect=requests.ConnectionError):
+            self.assertIsNone(self.call(STUDENT, "get", "/app/api/profile")["account"])
+            self.call(STUDENT, "get", "/app/api/avatar", status=404)
+
+    def test_news_feed_pages_and_reactions(self):
+        for i in range(12):
+            self.post(text=f"Новина {i}")
+        first = self.call(STUDENT, "get", "/app/api/news")
+        self.assertEqual((len(first["items"]), first["has_more"]), (10, True))
+        self.assertEqual(first["items"][0]["body"], "Новина 11")
+        rest = self.call(STUDENT, "get", f"/app/api/news?before={first['items'][-1]['id']}")
+        self.assertEqual(([i["body"] for i in rest["items"]], rest["has_more"]), (["Новина 1", "Новина 0"], False))
+        nid = first["items"][0]["id"]
+        react = lambda uid, kind, status=200: self.call(uid, "post", f"/app/api/news/{nid}/react", status, data={"kind": kind})
+        self.assertEqual(react(STUDENT, "👍"), {"reactions": {"👍": 1}, "reaction": "👍"})
+        self.assertEqual(react(3, "👍")["reactions"], {"👍": 2})
+        self.assertEqual(react(STUDENT, "❤️"), {"reactions": {"👍": 1, "❤️": 1}, "reaction": "❤️"})
+        self.assertEqual(react(STUDENT, ""), {"reactions": {"👍": 1}, "reaction": None})
+        react(STUDENT, "💩", 400)
+        self.call(STUDENT, "post", "/app/api/news/999999/react", 404, data={"kind": "👍"})
+        item = self.call(3, "get", "/app/api/news")["items"][0]
+        self.assertEqual((item["reactions"], item["reaction"]), ({"👍": 1}, "👍"))
+
+    def test_events_and_reminders(self):
+        now = int(time.time())
+        starts = now + 3 * 86400
+        event = {"title": "Новорічний концерт", "place": "Актова зала", "note": "", "starts": str(starts)}
+        self.call(STUDENT, "post", "/api/events", 403, data=event)
+        self.call(EDITOR, "post", "/api/events", 400, data=dict(event, starts=str(now + 500 * 86400)))
+        self.call(EDITOR, "post", "/api/events", 400, data=dict(event, title=""))
+        self.call(EDITOR, "post", "/api/events", data=event)
+        self.call(EDITOR, "post", "/api/events", data=dict(event, title="Лінійка", starts=str(now + 600)))
+        items = self.call(STUDENT, "get", "/app/api/events")["items"]
+        self.assertEqual([(i["title"], i["can_remind"], i["reminder"]) for i in items],
+                         [("Лінійка", False, None), ("Новорічний концерт", True, None)])
+        soon, concert = items[0]["id"], items[1]["id"]
+        self.call(STUDENT, "post", f"/app/api/events/{soon}/remind", 400, data={"on": "1"})
+        reminder = self.call(STUDENT, "post", f"/app/api/events/{concert}/remind", data={"on": "1"})["reminder"]
+        self.assertEqual(reminder, starts - 86400)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            self.assertEqual(features.queue_event_reminders(db, now), 0)
+            self.assertEqual(features.queue_event_reminders(db, starts - 86400), 1)
+            self.assertEqual(features.queue_event_reminders(db, starts - 86000), 0)
+        (chat, body, kind), = self.query("SELECT chat,body,broadcast FROM deliveries WHERE broadcast=?",
+                                         features.EVENT_REMINDER)
+        self.assertEqual((chat, kind), (STUDENT, features.EVENT_REMINDER))
+        self.assertIn("Новорічний концерт", body)
+        self.assertIn("Завтра о ", body)
+        self.assertIn("📍 Актова зала", body)
+        self.assertEqual(self.call(EDITOR, "get", "/api/events")["items"][1]["reminders"], 1)
+        self.call(EDITOR, "delete", f"/api/events/{concert}")
+        self.call(EDITOR, "delete", f"/api/events/{concert}", 404)
+        self.assertEqual(self.query("SELECT COUNT(*) FROM event_reminders"), [(0,)])
+        self.call(STUDENT, "post", f"/app/api/events/{concert}/remind", 404, data={"on": "1"})
+
+    def test_kyiv_time_follows_daylight_saving(self):
+        import calendar
+        self.assertEqual(features.kyiv_time(calendar.timegm((2026, 7, 1, 12, 0, 0))).hour, 15)
+        self.assertEqual(features.kyiv_time(calendar.timegm((2026, 12, 1, 12, 0, 0))).hour, 14)
+        self.assertEqual(features.kyiv_time(calendar.timegm((2026, 3, 29, 0, 59, 0))).hour, 2)   # ще зимовий
+        self.assertEqual(features.kyiv_time(calendar.timegm((2026, 3, 29, 1, 0, 0))).hour, 4)    # уже літній
+        self.assertEqual(features.event_when(calendar.timegm((2026, 12, 12, 16, 0, 0)),
+                                             calendar.timegm((2026, 12, 6, 10, 0, 0))), "12 грудня о 18:00")
+
+    def test_achievements_in_profile(self):
+        from unittest.mock import patch
+        import requests
+        self.post(text="Новина")
+        self.call(STUDENT, "get", "/app/api/news")
+        with patch("panel.requests.post", side_effect=requests.ConnectionError):
+            badges = {b["id"]: b for b in self.call(STUDENT, "get", "/app/api/profile")["achievements"]}
+        self.assertEqual(len(badges), len(features.BADGES))
+        self.assertEqual((badges["reader"]["progress"], badges["reader"]["goal"], badges["reader"]["done"]), (1, 10, False))
+        self.assertFalse(badges["subscriber"]["done"])
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO subscribers VALUES (?)", (STUDENT,))
+            db.execute("INSERT INTO ideas(author,body,status,created) VALUES (?,?,?,?)", (STUDENT, "Ідея", "Прийнято", 1))
+        with patch("panel.requests.post", side_effect=requests.ConnectionError):
+            badges = {b["id"]: b for b in self.call(STUDENT, "get", "/app/api/profile")["achievements"]}
+        self.assertTrue(badges["subscriber"]["done"] and badges["idea"]["done"] and badges["accepted"]["done"])
+        self.assertFalse(badges["support"]["done"])
+
+    def test_event_reminder_opens_calendar(self):
+        from unittest.mock import patch
+        api = Mock(return_value={"message_id": 1, "date": 1})
+        with patch.dict("os.environ", {"MINI_APP_URL": "https://school.example"}), closing(sqlite3.connect(self.db)) as db:
+            bot.deliver(db, api, STUDENT, "🔔 Нагадування", features.EVENT_REMINDER, None, set())
+        self.assertEqual(api.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"],
+                         "https://school.example/app/?view=events")
+
 if __name__ == "__main__":
     unittest.main()

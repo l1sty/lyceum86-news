@@ -75,6 +75,37 @@ def create_panel(database, token, admins, publish, bot_username=None):
     features.register(app, database, token, prepare_photo)
     app.config["MAX_CONTENT_LENGTH"] = 17 * 1024 * 1024
 
+    accounts, avatars = {}, {}
+
+    def telegram_file(file_id):
+        meta = requests.post(f"https://api.telegram.org/bot{token}/getFile", json={"file_id": file_id}, timeout=10)
+        meta.raise_for_status()
+        path = meta.json()["result"]["file_path"]
+        download = requests.get(f"https://api.telegram.org/file/bot{token}/{path}", timeout=15)
+        download.raise_for_status()
+        return download.content
+
+    def telegram_account(uid):
+        """Name, @username and photo of the student's Telegram account, cached for 10 minutes."""
+        now = time.time()
+        cached = accounts.get(uid)
+        if cached and cached[0] > now:
+            return cached[1]
+        try:
+            response = requests.post(f"https://api.telegram.org/bot{token}/getChat", json={"chat_id": uid}, timeout=8)
+            response.raise_for_status()
+            chat = response.json()["result"]
+            account = dict(name=" ".join(filter(None, (chat.get("first_name"), chat.get("last_name")))).strip() or None,
+                           username=chat.get("username"),
+                           photo=(chat.get("photo") or {}).get("small_file_id"))
+            ttl = 600
+        except (requests.RequestException, KeyError, ValueError, TypeError, AttributeError):
+            account, ttl = None, 60
+        if len(accounts) > 2000:
+            accounts.clear()
+        accounts[uid] = (now + ttl, account)
+        return account
+
     def page_cursor():
         last_id = 2**63 - 1
         before = request.args.get("before", last_id, type=int)
@@ -107,12 +138,17 @@ def create_panel(database, token, admins, publish, bot_username=None):
     def student_news():
         with closing(sqlite3.connect(database, timeout=15)) as db, db:
             rows = db.execute("SELECT id,body,photo,btn_text,btn_url,ts,"
-                              "(SELECT name FROM documents WHERE documents.id=news.doc) FROM news ORDER BY id DESC LIMIT 3").fetchall()
+                              "(SELECT name FROM documents WHERE documents.id=news.doc) FROM news "
+                              "WHERE id<? ORDER BY id DESC LIMIT 11", (page_cursor(),)).fetchall()
+            has_more, rows = len(rows) > 10, rows[:10]
             db.executemany("INSERT OR IGNORE INTO news_views VALUES (?,?,?)",
                            [(row[0], g.student, int(time.time())) for row in rows])
+            reactions = features.news_reactions(db, [row[0] for row in rows], g.student)
         return jsonify(items=[dict(id=i, body=body.removeprefix(NEWS_PREFIX), photo=bool(photo),
-                                   button=dict(text=bt, url=bu) if bu else None, file=name, ts=ts)
-                              for i, body, photo, bt, bu, ts, name in rows])
+                                   button=dict(text=bt, url=bu) if bu else None, file=name, ts=ts,
+                                   reactions=reactions[i][0], reaction=reactions[i][1])
+                              for i, body, photo, bt, bu, ts, name in rows],
+                       has_more=has_more, choices=features.REACTIONS)
 
     @app.route("/app/api/profile", methods=["GET", "POST"])
     def student_profile():
@@ -130,7 +166,28 @@ def create_panel(database, token, admins, publish, bot_username=None):
                 SELECT (SELECT COUNT(*) FROM votes WHERE voter=?),
                        EXISTS(SELECT 1 FROM subscribers WHERE chat=?)
             """, (g.student, g.student)).fetchone()
-        return jsonify(id=g.student, polls=polls, subscribed=bool(subscribed), editor=g.student in admins)
+            badges = features.achievements(db, g.student)
+        account = telegram_account(g.student)
+        if account:
+            account = dict(name=account["name"], username=account["username"], photo=bool(account["photo"]))
+        return jsonify(id=g.student, polls=polls, subscribed=bool(subscribed), editor=g.student in admins,
+                       account=account, achievements=badges)
+
+    @app.get("/app/api/avatar")
+    def student_avatar():
+        file_id = (telegram_account(g.student) or {}).get("photo")
+        if not file_id:
+            return "", 404
+        data = avatars.get(file_id)
+        if data is None:
+            try:
+                data = telegram_file(file_id)
+            except (requests.RequestException, KeyError, ValueError):
+                return "", 502
+            if len(avatars) > 300:
+                avatars.clear()
+            avatars[file_id] = data
+        return send_file(io.BytesIO(data), mimetype="image/jpeg")
 
     @app.post("/app/api/status")
     def student_status():
@@ -176,12 +233,7 @@ def create_panel(database, token, admins, publish, bot_username=None):
         data, file_id = row
         if not data and file_id:
             try:
-                meta = requests.post(f"https://api.telegram.org/bot{token}/getFile", json={"file_id":file_id}, timeout=10)
-                meta.raise_for_status()
-                path = meta.json()["result"]["file_path"]
-                photo = requests.get(f"https://api.telegram.org/file/bot{token}/{path}", timeout=15)
-                photo.raise_for_status()
-                data = photo.content
+                data = telegram_file(file_id)
             except (requests.RequestException, KeyError, ValueError):
                 return "", 502
         return send_file(io.BytesIO(data), mimetype="image/jpeg") if data else ("", 404)
@@ -264,8 +316,8 @@ def create_panel(database, token, admins, publish, bot_username=None):
     @app.get("/app/")
     def student_app():
         initial_page = "editor" if request.path == "/" or request.args.get("view") == "editor" else "home"
-        if request.path == "/app/" and request.args.get("view") == "valentines":
-            initial_page = "valentines"
+        if request.path == "/app/" and request.args.get("view") in ("valentines", "events"):
+            initial_page = request.args["view"]
         return render_template("student.html", initial_page=initial_page)
 
     @app.route("/api/editor", methods=["GET", "POST"])
