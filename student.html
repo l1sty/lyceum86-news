@@ -40,6 +40,7 @@
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/game/assets/motion.js"></script>
 <script defer src="/app/assets/viewport.js"></script>
+<script defer src="/app/assets/snow.js"></script>
 <script defer src="/app/assets/student.js"></script>
 </head>
 <body data-initial-page="{{ initial_page }}">
@@ -106,6 +107,10 @@
     <label><input type="radio" name="scheme" value="light"><span>Світле</span></label>
    </div>
   </fieldset>
+  <div class="setting">
+   <span class="setting-text"><strong id="snow-label">Зимовий сніг</strong><small>Сніжинки та кучугури на кнопках</small></span>
+   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="snow-label" id="snow-switch"></button>
+  </div>
   <div class="setting" id="fullscreen-setting" hidden>
    <span class="setting-text"><strong id="fullscreen-label">Повний екран</strong><small>Застосунок займе весь екран телефона</small></span>
    <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="fullscreen-label" id="fullscreen-switch"></button>
