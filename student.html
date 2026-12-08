@@ -40,7 +40,7 @@
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/game/assets/motion.js"></script>
 <script defer src="/app/assets/viewport.js"></script>
-<script defer src="/app/assets/valentines.js"></script>
+<script defer src="/app/assets/snow.js"></script>
 <script defer src="/app/assets/student.js"></script>
 </head>
 <body data-initial-page="{{ initial_page }}">
@@ -56,7 +56,7 @@
 <main>
 <div class="page-head">
  <div class="page-titles">
-  <h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','valentines':'Анонімні валентинки','events':'Календар подій'}.get(initial_page,'Простір ліцею') }}</h1>
+  <h1 id="heading" tabindex="-1">{{ {'editor':'Редакція','events':'Календар подій'}.get(initial_page,'Простір ліцею') }}</h1>
   <p class="intro" hidden></p>
  </div>
  <div class="head-object obj" data-interactive aria-hidden="true" hidden><img alt="" decoding="async"></div>
@@ -107,6 +107,10 @@
     <label><input type="radio" name="scheme" value="light"><span>Світле</span></label>
    </div>
   </fieldset>
+  <div class="setting">
+   <span class="setting-text"><strong id="snow-label">Зимовий сніг</strong><small>Сніжинки та кучугури на кнопках</small></span>
+   <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="snow-label" id="snow-switch"></button>
+  </div>
   <div class="setting" id="fullscreen-setting" hidden>
    <span class="setting-text"><strong id="fullscreen-label">Повний екран</strong><small>Застосунок займе весь екран телефона</small></span>
    <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="fullscreen-label" id="fullscreen-switch"></button>
@@ -129,28 +133,6 @@
   <button class="action" type="submit">Надіслати ідею</button>
  </form>
  <div id="ideas-list" aria-live="polite"></div>
-</section>
-
-<section id="val-view" hidden>
- <form class="post" id="val-compose">
-  <h2>Написати валентинку</h2>
-  <label>Кому надіслати<input name="recipient" placeholder="@username" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="val-recipient-hint"></label>
-  <p id="val-recipient-hint">Вкажіть @username будь-якого користувача в Telegram. Якщо він ще не заходив у бота, валентинка чекатиме на нього тут.</p>
-  <label>Ваша валентинка<textarea name="letter" rows="4" maxlength="1000" required placeholder="Напишіть щось приємне…"></textarea></label>
-  <button class="action">Надіслати анонімно</button>
-  <span id="val-sent" role="status"></span>
- </form>
- <div class="val-bar">
-  <div class="segmented val-tabs" role="tablist" aria-label="Валентинки">
-   <button type="button" role="tab" aria-selected="true" data-val-tab="inbox">Отримані</button>
-   <button type="button" role="tab" aria-selected="false" data-val-tab="sent">Надіслані</button>
-  </div>
-  <button type="button" class="val-secondary" id="val-refresh">Оновити</button>
- </div>
- <span role="status" id="val-status"></span>
- <div id="val-letters" aria-live="polite"></div>
- <div id="val-sent-letters" hidden aria-live="polite"></div>
- <button type="button" class="val-secondary" id="val-more" hidden>Показати раніші</button>
 </section>
 
 <section id="events-view" hidden>

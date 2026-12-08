@@ -962,121 +962,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
   color: var(--accent);
 }
 
-/* Valentines */
-#val-view .val-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.val-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0 8px;
-}
-
-.val-tabs {
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.val-tabs button {
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.86rem;
-  font-weight: 580;
-}
-
-.val-tabs button[aria-selected="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-
-.val-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.val-to {
-  font-size: 0.9rem;
-  font-weight: 660;
-  color: var(--accent);
-}
-
-.val-pending {
-  margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-
-.val-thread:not(:empty) {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.val-reply {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-
-.val-reply--mine {
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-
-.val-reply-who {
-  display: block;
-  font-size: 0.76rem;
-  font-weight: 650;
-  color: var(--muted);
-}
-
-.val-reply--mine .val-reply-who { color: var(--accent); }
-.val-reply .val-letter { margin-top: 3px; font-size: 0.92rem; }
-
-.val-reply-toggle {
-  margin-top: 12px;
-  min-height: 38px;
-  padding: 6px 14px;
-  font-size: 0.86rem;
-}
-
-.val-reply-form {
-  display: grid;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-#val-sent-letters:not(:has(article)) {
-  padding: 18px 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-#val-view :is(time, [role=status]), #stats-note {
+#stats-note {
   color: var(--muted);
   font-size: 0.86rem;
 }
 
-#val-view [role=status]:not(:empty), #notice:not(:empty) {
+#notice:not(:empty) {
   display: block;
   margin-top: 12px;
 }
@@ -1640,4 +1531,72 @@ input:not([type=radio],[type=file]), select, textarea,
 
 @media (prefers-reduced-motion: reduce) {
   .ptr.is-loading svg { animation: none; }
+}
+
+/* ---------- Winter: snow caps on buttons (editor_assets/snow.js) ---------- */
+:root[data-snow] :is(.tile, .action) { position: relative; overflow: visible; }
+
+.snowcap {
+  position: absolute;
+  z-index: 2;
+  left: var(--cap-inset, 8px);
+  right: var(--cap-inset, 8px);
+  top: calc(-1 * var(--cap-lift, 8px));
+  height: var(--cap-h, 15px);
+  pointer-events: none;
+  transform-origin: 50% var(--cap-lift, 8px);
+  filter: drop-shadow(0 1px 0.5px hsl(var(--hue) 30% 25% / 0.22)) drop-shadow(0 3px 4px hsl(var(--hue) 30% 20% / 0.18));
+}
+
+.snowcap svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: none; }
+
+.snow-spark {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 1.5px #ffffff);
+  opacity: 0;
+  animation: snow-twinkle 3.6s ease-in-out infinite;
+}
+
+.tile > .snowcap { --cap-inset: 3px; --cap-lift: 11px; --cap-h: 22px; }
+.feature-card > .snowcap { --cap-inset: 4px; --cap-lift: 12px; --cap-h: 25px; }
+.action > .snowcap { --cap-inset: 1px; --cap-lift: 8px; --cap-h: 16px; }
+.bottom-nav > .snowcap { --cap-inset: 8px; --cap-lift: 11px; --cap-h: 21px; z-index: 3; }
+.feature-card > .feature-object { z-index: 3; }
+
+.snowcap.is-settling { animation: snow-settle 0.9s var(--ease-out) both; }
+.snowcap.is-regrow { animation: snow-settle 3.2s var(--ease-out) both; }
+.snowcap.is-shaken { animation: snow-shake 0.32s var(--spring) forwards; }
+
+@keyframes snow-settle {
+  from { opacity: 0; transform: translateY(3px) scaleY(0.15); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes snow-shake {
+  0% { transform: none; }
+  40% { transform: translateY(-4px) scaleY(1.1); opacity: 1; }
+  100% { transform: translateY(2px) scaleY(0.1); opacity: 0; }
+}
+
+@keyframes snow-twinkle {
+  0%, 70%, 100% { opacity: 0; }
+  80% { opacity: 1; }
+}
+
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:root[data-scheme="light"] .snowfall { opacity: 0.9; }
+
+@media (prefers-reduced-motion: reduce) {
+  .snowcap, .snow-spark { animation: none !important; }
+  .snowcap.is-shaken { opacity: 1; }
+  .snowfall { display: none; }
 }
