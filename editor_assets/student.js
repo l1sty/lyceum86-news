@@ -1,7 +1,7 @@
 const themeColors = {
   violet: ['Індиго', 242], blue: ['Синій', 216], sky: ['Блакитний', 196],
   green: ['Смарагд', 152], yellow: ['Бурштин', 38], orange: ['Корал', 16],
-  red: ['Рубін', 352], pink: ['Фуксія', 318]
+  red: ['Рубін', 352], pink: ['Фуксія', 318], fir: ['Ялинкова', 150]
 };
 
 function applyTheme(key) {
@@ -10,8 +10,10 @@ function applyTheme(key) {
   document.documentElement.style.setProperty('--hue', themeColors[key][1]);
 }
 
-let initialTheme = 'violet';
-try { initialTheme = localStorage.getItem('lyceum-theme') || 'violet'; } catch {}
+// December to February the fir-and-gold theme is the default until the student picks a colour.
+const winterMonth = [11, 0, 1].includes(new Date().getMonth());
+let initialTheme = winterMonth ? 'fir' : 'violet';
+try { initialTheme = localStorage.getItem('lyceum-theme') || initialTheme; } catch {}
 applyTheme(initialTheme);
 
 const paths = {
@@ -186,6 +188,7 @@ for (const [key, [name, hue]] of Object.entries(themeColors)) {
   const label = document.createElement('label');
   label.title = name;
   label.style.setProperty('--sample', hue);
+  label.dataset.theme = key;
   const radio = document.createElement('input');
   radio.type = 'radio';
   radio.name = 'theme';

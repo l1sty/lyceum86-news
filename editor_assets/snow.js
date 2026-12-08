@@ -1,4 +1,5 @@
-/* Winter mode: snow caps that settle on buttons and cards, plus light falling snow.
+/* Winter mode: snow caps that settle on buttons and cards, light falling snow
+   and New Year stand-ins for the 3D objects.
    Tap a capped button and the snow shakes off, then slowly piles up again.
    Off outside winter unless turned on in the profile; static caps only with reduced motion. */
 (() => {
@@ -157,6 +158,23 @@
   function dressAll() {
     if (!enabled) return;
     document.querySelectorAll(TARGETS).forEach(dress);
+    swapObjects(true);
+  }
+
+  /* ---------- New Year 3D objects ---------- */
+  // Usual object → its festive stand-in (builders live in scene3d.js, images in objects/).
+  const FESTIVE = { house: 'winter-house', dice: 'gift', bell: 'jingle-bell', calendar: 'tree', hat: 'santa-hat', community: 'snowman' };
+  const USUAL = Object.fromEntries(Object.entries(FESTIVE).map(([a, b]) => [b, a]));
+
+  function swapObjects(on) {
+    const map = on ? FESTIVE : USUAL;
+    document.querySelectorAll('[data-object]').forEach(el => {
+      const next = map[el.dataset.object];
+      if (!next) return;
+      el.dataset.object = next;
+      const img = el.querySelector(':scope > img');
+      if (img) img.src = '/app/assets/objects/' + next + '.webp';
+    });
   }
 
   function undressAll() {
@@ -297,7 +315,7 @@
       resize();
       seed();
       dressAll();
-      observer.observe(document.body, { childList: true, subtree: true });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-object'] });
       schedule();
     } else {
       observer.disconnect();
@@ -305,6 +323,7 @@
       canvas.remove();
       bursts = [];
       undressAll();
+      swapObjects(false);
     }
   }
 

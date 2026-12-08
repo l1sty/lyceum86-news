@@ -5,7 +5,8 @@ import * as T from '/game/assets/three.module.min.js';
 const MAX = 512;
 const COLORS = {
   ceramic: 0xf3f2ef, graphite: 0x2c303c, indigo: 0x5b5df2, lilac: 0xa58cf9,
-  mint: 0x3ccf9d, amber: 0xffb63d, coral: 0xff6a6d, sky: 0x4bc0f2, wood: 0xf1d3a6, steel: 0xc8ccd5
+  mint: 0x3ccf9d, amber: 0xffb63d, coral: 0xff6a6d, sky: 0x4bc0f2, wood: 0xf1d3a6, steel: 0xc8ccd5,
+  pine: 0x1f8a55, snow: 0xf6f9ff, berry: 0xe5323f, carrot: 0xff8a2b, bark: 0x8a5a36
 };
 
 let renderer, scene, camera, shadowTexture;
@@ -325,8 +326,186 @@ function calendarPage() {
   return { model: g, rest: [0.24, -0.5, 0] };
 }
 
+/* ---------- New Year objects (winter mode swaps them in for the usual ones) ---------- */
+
+const snowMat = () => material('snow', 'snow', { r: 0.62, c: 0.15, cr: 0.6 });
+const goldMat = () => material('gold', 'amber', { m: 0.55, r: 0.26, c: 0.9 });
+
+function starShape(outer, inner) {
+  const shape = new T.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? inner : outer, a = Math.PI / 2 + i * Math.PI / 5;
+    shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  shape.closePath();
+  return shape;
+}
+
+// Two ribbon loops and a knot.
+function bow(color, size = 1) {
+  const g = new T.Group();
+  const mat = material(color, color);
+  for (const side of [-1, 1]) {
+    const loop = mesh(new T.TorusGeometry(0.2 * size, 0.065 * size, 14, 36), mat, side * 0.2 * size, 0.06 * size, 0);
+    loop.scale.set(1, 0.62, 0.7);
+    loop.rotation.z = side * 0.35;
+    g.add(loop);
+    const tail = mesh(roundedBox(0.12 * size, 0.34 * size, 0.05 * size, 0.025 * size), mat, side * 0.1 * size, -0.17 * size, 0.02);
+    tail.rotation.z = side * 0.45;
+    g.add(tail);
+  }
+  g.add(mesh(new T.SphereGeometry(0.085 * size, 24, 16), mat));
+  return g;
+}
+
+function tree() {
+  const g = new T.Group();
+  const pine = material('pine', 'pine', { r: 0.45, c: 0.5 });
+  // Drooping tiers: each is a lathe with a scalloped hem.
+  const tiers = [[0.86, -0.5, 0.86], [0.68, -0.05, 0.78], [0.48, 0.36, 0.7]];
+  tiers.forEach(([r, y, h]) => {
+    g.add(mesh(lathe([[0, y + h], [r * 0.36, y + h * 0.62], [r * 0.7, y + h * 0.3], [r * 0.93, y + h * 0.06], [r, y - 0.02],
+      [r * 0.9, y - 0.09], [r * 0.5, y - 0.07], [0, y - 0.05]], 10), pine));
+  });
+  g.add(mesh(new T.CylinderGeometry(0.13, 0.15, 0.3, 24), material('bark', 'bark', { r: 0.6, c: 0.2 }), 0, -0.66, 0));
+  g.add(mesh(new T.CylinderGeometry(0.3, 0.24, 0.28, 36), material('berry', 'berry'), 0, -0.88, 0));
+  g.add(mesh(new T.CylinderGeometry(0.32, 0.32, 0.05, 36), goldMat(), 0, -0.74, 0));
+  // Baubles hang just above each tier's hem.
+  const colors = ['berry', 'amber', 'sky', 'lilac', 'snow'];
+  const ball = new T.SphereGeometry(0.085, 24, 16);
+  let k = 0;
+  tiers.forEach(([r, y], t) => {
+    const count = [7, 6, 5][t];
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + t * 0.5;
+      const c = colors[k++ % colors.length];
+      g.add(mesh(ball, c === 'snow' ? goldMat() : material(c, c), Math.sin(a) * r * 0.8, y + 0.12, Math.cos(a) * r * 0.8));
+    }
+  });
+  const topper = mesh(extrude(starShape(0.21, 0.09), 0.05, 0.035, 4), goldMat(), 0, 1.2, 0);
+  g.add(topper);
+  return { model: g, rest: [0.12, -0.4, 0] };
+}
+
+function gift() {
+  const g = new T.Group();
+  const box = material('berry', 'berry');
+  const ribbon = goldMat();
+  g.add(mesh(roundedBox(1.24, 0.92, 1.24, 0.08), box, 0, -0.2, 0));
+  g.add(mesh(roundedBox(1.36, 0.26, 1.36, 0.07), box, 0, 0.36, 0));
+  g.add(mesh(roundedBox(0.22, 0.94, 1.27, 0.03), ribbon, 0, -0.2, 0));
+  g.add(mesh(roundedBox(1.27, 0.94, 0.22, 0.03), ribbon, 0, -0.2, 0));
+  g.add(mesh(roundedBox(0.23, 0.28, 1.39, 0.03), ribbon, 0, 0.36, 0));
+  g.add(mesh(roundedBox(1.39, 0.28, 0.23, 0.03), ribbon, 0, 0.36, 0));
+  const b = bow('amber', 1.25);
+  b.position.set(0, 0.6, 0);
+  b.rotation.y = Math.PI / 4;
+  g.add(b);
+  return { model: g, rest: [0.38, -0.62, 0] };
+}
+
+function snowman() {
+  const g = new T.Group();
+  const snow = snowMat();
+  const coal = material('graphite', 'graphite', { r: 0.5, c: 0.3 });
+  g.add(mesh(new T.SphereGeometry(0.56, 40, 28), snow, 0, -0.62, 0));
+  g.add(mesh(new T.SphereGeometry(0.42, 40, 28), snow, 0, 0.02, 0));
+  g.add(mesh(new T.SphereGeometry(0.31, 40, 28), snow, 0, 0.56, 0));
+  const nose = mesh(new T.ConeGeometry(0.06, 0.32, 20), material('carrot', 'carrot'), 0, 0.55, 0.42);
+  nose.rotation.x = Math.PI / 2;
+  g.add(nose);
+  const pip = new T.SphereGeometry(0.042, 16, 12);
+  for (const x of [-0.11, 0.11]) g.add(mesh(pip, coal, x, 0.66, 0.27));
+  for (const y of [0.12, -0.06, -0.48]) {
+    const z = y > -0.3 ? Math.sqrt(0.42 ** 2 - (y - 0.02) ** 2) : Math.sqrt(0.56 ** 2 - (y + 0.62) ** 2);
+    g.add(mesh(pip, coal, 0, y, z));
+  }
+  const scarf = material('berry', 'berry', { r: 0.55, c: 0.2 });
+  const wrap = mesh(new T.TorusGeometry(0.29, 0.075, 16, 40), scarf, 0, 0.3, 0);
+  wrap.rotation.x = Math.PI / 2;
+  g.add(wrap);
+  const end = mesh(roundedBox(0.15, 0.4, 0.07, 0.035), scarf, 0.18, 0.1, 0.3);
+  end.rotation.z = 0.2;
+  g.add(end);
+  g.add(mesh(new T.CylinderGeometry(0.34, 0.34, 0.035, 36), coal, 0, 0.84, 0));
+  g.add(mesh(new T.CylinderGeometry(0.2, 0.21, 0.3, 32), coal, 0, 0.99, 0));
+  g.add(mesh(new T.CylinderGeometry(0.212, 0.212, 0.07, 32), material('berry', 'berry'), 0, 0.89, 0));
+  return { model: g, rest: [0.08, -0.35, 0] };
+}
+
+function santaHat() {
+  const g = new T.Group();
+  // A cone whose tip flops over to one side.
+  const cone = new T.ConeGeometry(0.62, 1.5, 48, 24, true);
+  const p = cone.attributes.position;
+  let tip = null;
+  for (let i = 0; i < p.count; i++) {
+    const t = (p.getY(i) + 0.75) / 1.5;
+    const bend = t * t;
+    p.setX(i, p.getX(i) + bend * 0.62);
+    p.setY(i, p.getY(i) - bend * 0.34);
+    if (t > 0.999) tip = [p.getX(i), p.getY(i)];
+  }
+  cone.computeVertexNormals();
+  g.add(mesh(cone, material('berry-felt', 'berry', { r: 0.6, c: 0.15, cr: 0.5, side: T.DoubleSide }), 0, 0.3, 0));
+  const fur = material('fur', 'snow', { r: 0.85, c: 0, cr: 1 });
+  const brim = mesh(new T.TorusGeometry(0.62, 0.15, 20, 56), fur, 0, -0.45, 0);
+  brim.rotation.x = Math.PI / 2;
+  g.add(brim);
+  g.add(mesh(new T.SphereGeometry(0.19, 32, 20), fur, tip[0] + 0.04, tip[1] + 0.3 - 0.04, 0));
+  return { model: g, rest: [0.3, -0.3, -0.06] };
+}
+
+function jingleBell() {
+  const { model } = bell();
+  model.children[0].material = goldMat();
+  const b = bow('berry', 1);
+  b.position.set(0, 1.08, 0.12);
+  model.add(b);
+  const leaf = new T.Shape();
+  leaf.moveTo(0, 0);
+  leaf.bezierCurveTo(0.12, 0.08, 0.2, 0.02, 0.3, 0.1);
+  leaf.bezierCurveTo(0.3, 0.2, 0.42, 0.22, 0.5, 0.18);
+  leaf.bezierCurveTo(0.44, 0.06, 0.48, -0.02, 0.5, -0.08);
+  leaf.bezierCurveTo(0.36, -0.06, 0.32, -0.16, 0.24, -0.16);
+  leaf.bezierCurveTo(0.18, -0.06, 0.08, -0.1, 0, 0);
+  const leafGeometry = extrude(leaf, 0.02, 0.02, 3);
+  for (const side of [-1, 1]) {
+    const l = mesh(leafGeometry, material('pine', 'pine', { r: 0.45, c: 0.5 }), side * 0.34, 0.9, 0.16);
+    l.rotation.set(0.3, side > 0 ? 0 : Math.PI, side * 0.25);
+    model.add(l);
+  }
+  for (const [x, y] of [[-0.06, 0.86], [0.07, 0.84], [0, 0.95]]) model.add(mesh(new T.SphereGeometry(0.06, 20, 14), material('berry', 'berry'), x, y, 0.26));
+  return { model, rest: [0.12, 0, 0.2] };
+}
+
+function winterHouse() {
+  const { model } = house();
+  const snow = snowMat();
+  // Roof slopes rise from (±0.86, 0.18) to (0, 0.88): lay a slab of snow on each.
+  const angle = Math.atan2(0.7, 0.86);
+  for (const side of [-1, 1]) {
+    const slab = mesh(roundedBox(1.18, 0.12, 1.22, 0.05), snow, side * (0.43 + 0.62 * 0.07), 0.53 + 0.78 * 0.07, 0);
+    slab.rotation.z = -side * angle;
+    model.add(slab);
+  }
+  model.add(mesh(roundedBox(0.26, 0.09, 0.26, 0.04), snow, 0.44, 0.97, -0.18));
+  model.add(mesh(roundedBox(2.0, 0.08, 1.6, 0.04), snow, 0, -0.77, 0));
+  // String of lights under the front eave.
+  const colors = ['berry', 'amber', 'mint', 'sky'];
+  const bulb = new T.SphereGeometry(0.05, 16, 12);
+  for (let i = 0; i < 9; i++) {
+    const x = -0.72 + i * 0.18;
+    model.add(mesh(bulb, material(colors[i % 4], colors[i % 4], { r: 0.1, c: 1 }), x, 0.12 - Math.sin((i / 8) * Math.PI) * 0.06, 0.58));
+  }
+  const wreath = mesh(new T.TorusGeometry(0.1, 0.035, 12, 28), material('pine', 'pine', { r: 0.45, c: 0.5 }), 0, -0.42, 0.58);
+  model.add(wreath, mesh(new T.SphereGeometry(0.03, 12, 10), material('berry', 'berry'), 0, -0.52, 0.6));
+  return { model, rest: [0.2, -0.56, 0] };
+}
+
 const BUILDERS = { news: megaphone, polls: bars, feedback: bubble, community: bubbles, status: magnifier,
-  bell, editor: pencil, heart, hat, cap, house, dice, trophy, star, calendar: calendarPage };
+  bell, editor: pencil, heart, hat, cap, house, dice, trophy, star, calendar: calendarPage,
+  tree, gift, snowman, 'santa-hat': santaHat, 'jingle-bell': jingleBell, 'winter-house': winterHouse };
 export const KINDS = Object.keys(BUILDERS);
 
 function object(kind) {
