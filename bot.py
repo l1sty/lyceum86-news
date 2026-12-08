@@ -9,7 +9,6 @@ import threading
 import secrets
 import requests
 import features
-from valentines import INVITE as VAL_INVITE, NEW_MAIL as VAL_NEW_MAIL, register_username as register_val_username
 from itsdangerous import URLSafeTimedSerializer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -253,18 +252,8 @@ def handle(db, update, admin_ids):
         ON CONFLICT(chat) DO UPDATE SET
             last_seen = MAX(last_seen, excluded.last_seen), starts = starts + excluded.starts
     """, (chat, message.get("date", now), int(command == "/start")))
-    uname = (message.get("from") or {}).get("username") or message["chat"].get("username")
-    if uname:
-        register_val_username(db, chat, uname)
 
     if command == "/start":
-        if len(parts) == 2 and parts[1].startswith("val_"):
-            code = parts[1][4:].upper()
-            if len(code) == 12 and all(c in "0123456789ABCDEF" for c in code) and panel_url().startswith("https://"):
-                db.execute("INSERT INTO deliveries(chat,body,broadcast) VALUES (?,?,?)", (chat, code, VAL_INVITE))
-            else:
-                reply("Не вдалося відкрити скриньку. Попросіть нове посилання.")
-            return
         welcome = "Вітаємо у 86 News! Тут публікуємо шкільні новини. Перегляньте останні оголошення або підпишіться, щоб отримувати нові."
         if is_editor:
             welcome += "\n\nСтатистика відвідувань — /stats."
@@ -326,6 +315,8 @@ def handle(db, update, admin_ids):
 
 
 def deliver(db, api, chat, body, kind, photo, admin_ids, token=None, news=None):
+    if kind in (9, 10):  # retired anonymous valentines: drop deliveries left in the queue
+        return
     if kind == features.DOCUMENT:
         row = db.execute("SELECT name,data,file_id FROM documents WHERE id=?", (body,)).fetchone()
         if row is None:
@@ -353,14 +344,6 @@ def deliver(db, api, chat, body, kind, photo, admin_ids, token=None, news=None):
     button = db.execute("SELECT btn_text,btn_url FROM news WHERE id=?", (news,)).fetchone() if kind == 1 and news else None
     if button and button[1]:
         markup = {"inline_keyboard": [[{"text": button[0], "url": button[1]}]]}
-    elif kind in (VAL_INVITE, VAL_NEW_MAIL):
-        query = {"view": "valentines"}
-        if kind == VAL_INVITE:
-            query["to"] = body
-            body = "Напишіть анонімну валентинку власнику скриньки."
-        url = panel_url().rstrip("/") + "/app/?" + urlencode(query)
-        label = "Написати валентинку" if kind == VAL_INVITE else "Прочитати валентинки"
-        markup = {"inline_keyboard": [[{"text": label, "web_app": {"url": url}}]]}
     elif kind == features.EVENT_REMINDER and panel_url().startswith("https://"):
         markup = {"inline_keyboard": [[{"text": "Календар подій",
                                         "web_app": {"url": panel_url().rstrip("/") + "/app/?view=events"}}]]}
@@ -519,8 +502,6 @@ def main(token=None, admin_text=None, status=print):
         threading.Thread(target=server.run, daemon=True).start()
         from mafia.web import start_clock as start_mafia_clock
         start_mafia_clock(database)
-        from valentines import index_existing_boxes
-        threading.Thread(target=index_existing_boxes, args=(database, token), daemon=True, name="valentine-usernames").start()
         db.execute("CREATE TABLE IF NOT EXISTS profile_setup (method TEXT PRIMARY KEY, retry_at REAL)")
         settings = {
             "setMyName": {"name": "86 News"},

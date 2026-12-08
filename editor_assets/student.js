@@ -47,8 +47,7 @@ const actions = {
   editor: ['editor', 'Редакція', 'Новини, опитування та звернення', true],
   ideas: ['cap', 'Ідеї', 'Пропонуйте й підтримуйте', false],
   events: ['calendar', 'Календар', 'Події ліцею'],
-  mafia: ['hat', 'Мафія', 'Рольова гра для 6–12 учасників', true],
-  valentines: ['heart', 'Валентинки', 'Анонімна пошта ліцею', true]
+  mafia: ['hat', 'Мафія', 'Рольова гра для 6–12 учасників', true]
 };
 
 const params = new URLSearchParams(location.search);
@@ -64,19 +63,18 @@ let staff = params.get('editor') === '1' ? ['editor'] : [];
 const pages = {
   home: ['Простір ліцею', '', 'Сервіси ліцею', ['polls', 'feedback', 'status', 'subscribe', 'events'], null],
   community: ['Спільнота', 'Голосуйте в опитуваннях і пишіть редакції.', '', ['polls', 'ideas', 'feedback', 'status'], 'community'],
-  entertainment: ['Розваги', 'Ігри з однокласниками та анонімна пошта.', '', ['mafia', 'valentines'], null],
+  entertainment: ['Розваги', 'Ігри з однокласниками.', '', ['mafia'], null],
   profile: ['Мій профіль', '', '', [], null],
   news: ['Останні новини', 'Оголошення редакції ліцею.', '', [], 'news'],
   polls: ['Опитування', 'Оберіть відповідь, щоб проголосувати.', '', [], 'polls'],
   feedback: ['Скарги та пропозиції', 'Напишіть редакції ліцею.', '', [], 'feedback'],
   status: ['Статус звернення', 'Введіть код, який отримали після надсилання.', '', [], 'status'],
   ideas: ['Ідеї учнів', 'Пропонуйте зміни та підтримуйте ідеї однокласників.', '', [], 'community'],
-  valentines: ['Анонімні валентинки', 'Отримувач побачить лише текст вашої валентинки.', '', [], 'heart'],
   editor: ['Редакція', '', '', [], 'editor'],
   events: ['Календар подій', 'Увімкніть нагадування — бот напише перед початком.', '', [], 'calendar']
 };
 
-const parentPages = { news: 'home', editor: 'home', events: 'home', valentines: 'entertainment', feedback: 'community', polls: 'community', status: 'community', ideas: 'community' };
+const parentPages = { news: 'home', editor: 'home', events: 'home', feedback: 'community', polls: 'community', status: 'community', ideas: 'community' };
 const tabOrder = ['home', 'community', 'entertainment'];
 const notice = document.querySelector('#notice');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1067,9 +1065,7 @@ function render(focus) {
   }
   document.querySelector('#case-view').hidden = key !== 'feedback';
   document.querySelector('#poll-view').hidden = key !== 'polls';
-  document.querySelector('#val-view').hidden = key !== 'valentines';
   document.querySelector('#ideas-view').hidden = key !== 'ideas';
-  if (key === 'valentines') valentinesInbox.refresh();
   document.querySelector('#lookup-view').hidden = key !== 'status';
 
   const enteringEditor = key === 'editor' && editorWorkspace.hidden;
@@ -1186,10 +1182,7 @@ document.addEventListener('touchend', event => {
 document.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
 
 /* ---------- Init ---------- */
-let valentinesInbox;
 addEventListener('DOMContentLoaded', () => {
-  valentinesInbox = window.initializeValentines(requestData, params.get('to'));
-
   const tgUser = telegram?.initDataUnsafe?.user;
   if (tgUser) {
     showAccount({

@@ -962,121 +962,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
   color: var(--accent);
 }
 
-/* Valentines */
-#val-view .val-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.val-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0 8px;
-}
-
-.val-tabs {
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.val-tabs button {
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.86rem;
-  font-weight: 580;
-}
-
-.val-tabs button[aria-selected="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-
-.val-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.val-to {
-  font-size: 0.9rem;
-  font-weight: 660;
-  color: var(--accent);
-}
-
-.val-pending {
-  margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-
-.val-thread:not(:empty) {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.val-reply {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-
-.val-reply--mine {
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-
-.val-reply-who {
-  display: block;
-  font-size: 0.76rem;
-  font-weight: 650;
-  color: var(--muted);
-}
-
-.val-reply--mine .val-reply-who { color: var(--accent); }
-.val-reply .val-letter { margin-top: 3px; font-size: 0.92rem; }
-
-.val-reply-toggle {
-  margin-top: 12px;
-  min-height: 38px;
-  padding: 6px 14px;
-  font-size: 0.86rem;
-}
-
-.val-reply-form {
-  display: grid;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-#val-sent-letters:not(:has(article)) {
-  padding: 18px 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-#val-view :is(time, [role=status]), #stats-note {
+#stats-note {
   color: var(--muted);
   font-size: 0.86rem;
 }
 
-#val-view [role=status]:not(:empty), #notice:not(:empty) {
+#notice:not(:empty) {
   display: block;
   margin-top: 12px;
 }
